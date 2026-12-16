@@ -39,6 +39,19 @@ export class World {
     return this.columnsAt(x).some((m) => y - 1 >= m.bounds.y && y - 1 < m.bounds.y + m.bounds.height);
   }
 
+  /**
+   * Teto acima do ponto: topo da ÁREA ÚTIL do monitor (abaixo da barra de menus) mais
+   * próximo acima de `y`, na coluna x. Usado como âncora da teia e como teto no voo.
+   */
+  ceilingAbove(x: number, y: number): number | null {
+    let best: number | null = null;
+    for (const m of this.columnsAt(x)) {
+      const top = m.workArea.y;
+      if (top < y && (best === null || top > best)) best = top;
+    }
+    return best;
+  }
+
   /** Ponto de nascimento: chão do monitor principal, a 3/4 da largura. */
   spawnPoint(): { x: number; y: number } {
     const m = this.layout.monitors.find((mm) => mm.isPrimary) ?? this.layout.monitors[0];

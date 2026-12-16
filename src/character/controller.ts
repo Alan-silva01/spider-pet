@@ -24,6 +24,8 @@ import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/direct
 import { Animator } from "./animator";
 import { Behavior } from "./behavior";
 import type { Aim } from "./pose";
+import { planSwing, SwingAction } from "./swing";
+import { chooseSwingTarget } from "./targets";
 import { WebAction, type WebOutcome } from "./web";
 
 const BASE_HEIGHT_V = 160;
@@ -60,6 +62,8 @@ export class PetController implements PetHooks {
   private scriptTime = 0;
   private lastIdle = 0;
   private web: WebAction | null = null;
+  /** Balanço na teia em andamento (marco 5). */
+  private swing: SwingAction | null = null;
   private webDone: ((o: WebOutcome) => void) | null = null;
   private cursorInFlight = false;
 
@@ -110,7 +114,7 @@ export class PetController implements PetHooks {
   // ---------------------------------------------------------------- PetHooks
 
   canInterrupt(): boolean {
-    return this.running && this.body.grounded && this.anim.state !== "land" && !this.interacting;
+    return this.running && this.body.grounded && this.anim.state !== "land" && !this.interacting && !this.swing;
   }
 
   beginInteraction(): void {
@@ -166,6 +170,21 @@ export class PetController implements PetHooks {
   /** Resultado da puxada (evento `cursor-pull` do Rust). */
   onPullResult(r: PullResult): void {
     this.web?.pullFinished(r.status);
+  }
+
+  /** Começa um balanço para um destino escolhido pela "IA de movimento". */
+  private startSwing(): void {
+    const target = chooseSwingTarget(this.world, this.body, this.heightV);
+    const plan = target === null ? null : planSwing(this.world, this.body, this.heightV, target);
+    if (!plan) {
+      // Sem balanço possível daqui (tela baixa, destino perto): faz outra coisa.
+      this.behavior.rest(0.3);
+      return;
+    }
+    this.body.dir = plan.targetX > this.body.x ? 1 : -1;
+    this.swing = new SwingAction(plan, this.body, this.heightV, this.config.fisica.gravidade);
+    void frontendLog("info", `balanço: de x=${this.body.x.toFixed(0)} para x=${plan.targetX.toFixed(0)}`);
+    this.anim.request("web_shoot", true);
   }
 
   /** Atualiza a teia a cada quadro; devolve a mira do braço. */
@@ -241,7 +260,7 @@ export class PetController implements PetHooks {
   }
 
   private sleep(reason: Exclude<SleepReason, null>): void {
-    if (this.sleeping || !this.body.grounded) return;
+    if (this.sleeping || !this.body.grounded || this.swing) return;
     this.sleepReason = reason;
     this.sleepTime = 0;
     this.anim.request("sleep", true);
@@ -298,11 +317,13 @@ export class PetController implements PetHooks {
     if (this.sleeping) this.sleepTime += dt;
     this.advanceScript(Math.min(dt, 0.25));
     const web = this.updateWeb(Math.min(dt, 0.25));
+    const sw = this.swing;
 
     const pose = this.anim.update(Math.min(dt, 0.25), {
       speedH: Math.abs(this.body.vx) / this.heightV,
       landImpact: this.landImpact,
-      aim: web.aim,
+      aim: sw && sw.phase === "shoot" ? sw.aim(this.body) : web.aim,
+      ropeAngle: sw ? sw.angle(this.body) : undefined,
     });
     this.updateFacing(dt);
 
@@ -319,7 +340,7 @@ export class PetController implements PetHooks {
       anim: this.anim.state,
       bubble: this.director?.bubble() ?? null,
       props: { cup: this.script[0]?.cup === true },
-      web: web.line,
+      web: web.line ?? (sw ? sw.line(this.body) : null),
     };
     this.dispatch(frame);
 
@@ -356,14 +377,25 @@ export class PetController implements PetHooks {
   private step(dt: number): void {
     const b = this.body;
     let targetVx = 0;
-    if (!this.sleeping && !this.interacting && this.anim.state !== "land") {
+    if (!this.swing && !this.sleeping && !this.interacting && this.anim.state !== "land") {
       const action = this.behavior.update(dt);
-      targetVx = action.dir * action.speedH * this.heightV;
+      if (action.kind === "swing") this.startSwing();
+      else targetVx = action.dir * action.speedH * this.heightV;
     }
 
-    const ev = stepBody(b, { targetVx }, this.world, this.params, dt);
+    const input = this.swing ? this.swing.input(b) : { targetVx };
+    const ev = stepBody(b, input, this.world, this.params, dt);
+    if (this.swing) {
+      this.swing.after(b, ev, dt);
+      if (this.swing.done) {
+        // Terminou: a teia some quando a ponta voltar (já tratado em `line`) e ele descansa.
+        void frontendLog("info", `balanço: pousou em x=${b.x.toFixed(0)} (destino ${this.swing.plan.targetX.toFixed(0)})`);
+        this.swing = null;
+        this.behavior.rest(1 + Math.random() * 1.5);
+      }
+    }
 
-    if (ev.blocked && targetVx !== 0) this.behavior.blocked(targetVx > 0 ? 1 : -1);
+    if (ev.blocked && targetVx !== 0 && !this.swing) this.behavior.blocked(targetVx > 0 ? 1 : -1);
     if (ev.leftGround) this.anim.request("fall", true);
     if (ev.landedSpeed !== null) {
       // Intensidade do pouso: 0 (degrau) a 1 (queda de uma tela inteira).
@@ -375,7 +407,10 @@ export class PetController implements PetHooks {
     }
 
     // Estado de animação a partir da física.
-    if (!b.grounded) {
+    if (this.swing) {
+      const want = this.swing.anim;
+      if (this.anim.state !== want) this.anim.request(want, true);
+    } else if (!b.grounded) {
       if (b.vy > this.heightV * 0.5) this.anim.request("fall");
     } else if (this.sleeping) {
       this.anim.request("sleep");
@@ -394,7 +429,12 @@ export class PetController implements PetHooks {
   private updateFacing(dt: number): void {
     const b = this.body;
     const moving = Math.abs(b.vx) > this.heightV * 0.05;
-    // Em interação, fica quase de frente para você.
+    // Balançando: de frente (o corpo gira no plano da tela). Em interação: quase de frente.
+    const sw = this.swing;
+    if (sw && (sw.phase === "swing" || sw.phase === "shoot")) {
+      this.facing += (b.dir * 0.12 - this.facing) * (1 - Math.exp(-dt * 10));
+      return;
+    }
     const target = this.interacting ? b.dir * 0.2 : this.sleeping ? b.dir * 0.5 : moving ? b.dir * 1.25 : b.dir * 0.4;
     this.facing += (target - this.facing) * (1 - Math.exp(-dt * 8));
   }

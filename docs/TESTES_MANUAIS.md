@@ -136,3 +136,29 @@ Preparação: ponha "Água → A cada" em 5 min. Para ver a puxada de verdade no
 | Data | Sistema | Monitores / escala | Itens que passaram | Observações |
 |---|---|---|---|---|
 | 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: app recarrega sem erros; log mostra Acessibilidade = "não" (então o modo esperado é "apontar"); testes automáticos do detector de cancelamento (com atraso de leitura, tremor, puxar para trás e para o lado), do easing e das fases da teia passam | itens 1 a 14 pendentes de teste pelo usuário; a puxada real só funciona depois de liberar a Acessibilidade |
+
+## Marco 5: balanço e física entre telas
+
+Preparação: `npm run tauri dev`. Com o modo depuração ligado, a caixa de estado mostra `swing` durante o balanço. O terminal mostra "balanço: de x=… para x=…" e "pousou em x=…".
+
+1. [ ] De vez em quando (mais ou menos uma ação em cada seis), ele **lança a teia para o alto** da tela, **pula**, balança como um pêndulo, **solta** e voa até o outro lado.
+2. [ ] Enquanto balança, o corpo fica **alinhado com a teia** (pendurado pela mão), e a teia vai da mão até o ponto no topo da tela.
+3. [ ] Ao soltar, a ponta da teia volta para o alto e some; ele voa em arco e **pousa agachado** quando a queda é forte.
+4. [ ] Ele **não passa por baixo do Dock/barra de tarefas** e não atravessa o chão.
+5. [ ] A cabeça **não sai pelo topo** da tela (para abaixo da barra de menus).
+6. [ ] Nenhum "teleporte": o movimento é contínuo do começo ao fim.
+7. [ ] Ele pousa perto de onde mirou (no terminal, "pousou em" fica perto de "destino").
+8. [ ] Balanço não interrompe lembretes: se um lembrete vencer durante o balanço, ele espera pousar e então mostra o balão.
+9. [ ] Ele não dorme no meio de um balanço.
+
+### Com 2 monitores
+
+10. [ ] Ele **balança de um monitor para o outro**: a teia e o corpo aparecem nas duas telas durante a travessia, sem salto.
+11. [ ] Monitores de alturas diferentes: o arco não "some" na área que não existe abaixo do monitor menor; ele pousa no chão do outro monitor.
+12. [ ] Ele prefere ir para o outro monitor (alvos em outros monitores têm mais peso).
+
+### Resultado registrado (marco 5)
+
+| Data | Sistema | Monitores / escala | Itens que passaram | Observações |
+|---|---|---|---|---|
+| 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude no log do app real: 4 balanços em 2 min, pousos a 0, 13, 16 e 1 v do destino, sem erros; testes automáticos: corda, energia do pêndulo, previsão de pouso, balanço completo para os dois lados e entre 2 monitores de alturas diferentes, sem atravessar o chão e sem passos maiores que 25 v | itens 1 a 12 pendentes de olhar pelo usuário |

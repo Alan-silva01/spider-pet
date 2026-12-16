@@ -4,7 +4,7 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 4 (teia e cursor).** O Teia (modelo provisório) passeia pela tela, atravessa monitores e lembra você de beber água, almoçar e fazer pausas. No lembrete de água, ele lança a teia no seu cursor e puxa o ponteiro até o botão **Sim** (quem clica é você). O balanço entre telas chega no Marco 5. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 5 (balanço).** O Teia (modelo provisório) passeia, corre e **balança na teia** pela tela e entre monitores, e lembra você de beber água, almoçar e fazer pausas. No lembrete de água, ele lança a teia no seu cursor e puxa o ponteiro até o botão **Sim** (quem clica é você). A colisão com janelas abertas chega no Marco 6. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -87,7 +87,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 | 2 | Personagem em cena (modelo, idle/walk/sleep, troca de monitor) | **pronto** (modelo provisório) |
 | 3 | Lembrete de água e configurações completas | **pronto** |
 | 4 | Teia e cursor real | **pronto** |
-| 5 | Balanço e física entre telas | a fazer |
+| 5 | Balanço e física entre telas | **pronto** |
 | 6 | Colisão com janelas abertas | a fazer |
 | 7 | Acabamento e desempenho | a fazer |
 | 8 | IA opcional | a fazer |

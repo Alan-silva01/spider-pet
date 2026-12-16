@@ -4,6 +4,7 @@
 // Passo fixo: `Simulation.advance(dt)` acumula o tempo real e roda passos de
 // exatamente 1/120 s. Assim o resultado não depende do FPS (ver docs/FISICA.md).
 
+import { applyRope, type Rope } from "./rope";
 import { World } from "./world";
 
 export const FIXED_DT = 1 / 120;
@@ -34,6 +35,8 @@ export interface BodyParams {
 export interface StepInput {
   /** Velocidade horizontal desejada (v/s), vinda do comportamento. */
   targetVx: number;
+  /** Pendurado na teia (marco 5). */
+  rope?: Rope;
 }
 
 export interface StepEvents {
@@ -43,6 +46,8 @@ export interface StepEvents {
   landedSpeed: number | null;
   /** Saiu do chão neste passo (borda de um monitor mais baixo). */
   leftGround: boolean;
+  /** A corda estava esticada neste passo. */
+  ropeTaut: boolean;
 }
 
 export function defaultParams(height: number, gravity: number): BodyParams {
@@ -63,7 +68,7 @@ function approach(v: number, target: number, maxDelta: number): number {
 
 /** Um passo fixo de física. Muda `b` e devolve o que aconteceu. */
 export function stepBody(b: Body, input: StepInput, world: World, p: BodyParams, dt = FIXED_DT): StepEvents {
-  const ev: StepEvents = { blocked: false, landedSpeed: null, leftGround: false };
+  const ev: StepEvents = { blocked: false, landedSpeed: null, leftGround: false, ropeTaut: false };
   const halfW = p.height * 0.18;
 
   // Horizontal: acelera em direção à velocidade desejada.
@@ -101,7 +106,30 @@ export function stepBody(b: Body, input: StepInput, world: World, p: BodyParams,
   if (!b.grounded) {
     const prevY = b.y;
     b.vy = Math.min(b.vy + p.gravity * dt, p.maxFallSpeed);
-    const ny = b.y + b.vy * dt;
+    let ny = b.y + b.vy * dt;
+
+    if (input.rope) {
+      // Pêndulo: projeta de volta no círculo da corda.
+      const r = applyRope(b.x, ny, b.vx, b.vy, input.rope, dt);
+      const lead = r.x + Math.sign(r.vx || b.dir) * halfW;
+      if (world.isInside(lead, Math.max(r.y, prevY))) b.x = r.x;
+      else {
+        b.vx = 0;
+        ev.blocked = true;
+      }
+      b.vx = ev.blocked ? 0 : r.vx;
+      b.vy = r.vy;
+      ny = r.y;
+      ev.ropeTaut = r.taut;
+    }
+
+    // Teto: a cabeça não passa do topo da área útil.
+    const ceil = world.ceilingAbove(b.x, prevY);
+    if (ceil !== null && ny - p.height < ceil) {
+      ny = ceil + p.height;
+      if (b.vy < 0) b.vy = 0;
+    }
+
     // Varredura contínua: procura chão entre a altura anterior e a nova (sem atravessar).
     const f = world.floorBelow(b.x, prevY);
     if (b.vy >= 0 && f !== null && f <= ny) {

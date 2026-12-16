@@ -335,3 +335,37 @@ export function pullPose(t: number, aim: Aim): Pose {
   p.joints.footR = [-0.3, 0, 0.15];
   return p;
 }
+
+// ------------------------------------------------------------------ balanço (marco 5)
+
+/** Altura do quadril (pivô) em unidades normalizadas do modelo. */
+const HIP_H = 0.507;
+
+/**
+ * Pendurado na teia: o corpo inteiro gira no quadril para ficar alinhado com a corda,
+ * braço esquerdo esticado para cima segurando a teia, pernas juntas balançando.
+ * `ropeAngle` = ângulo da corda em relação à vertical (positivo = âncora à direita).
+ * O deslocamento da raiz compensa a rotação para o PÉ continuar no ponto da física.
+ */
+export function swingPose(t: number, ropeAngle: number): Pose {
+  const p = zeroPose();
+  const a = -ropeAngle;
+  p.joints.hips = [0, 0, a];
+  // Pé em relação ao quadril: (0, −H) girado por a → (H sin a, −H cos a).
+  p.offset = [-HIP_H * Math.sin(a), -(HIP_H - HIP_H * Math.cos(a)), 0];
+  const kick = Math.sin(t * 3.2);
+  p.joints.spine = [-0.06, 0, 0];
+  p.joints.head = [-0.15, 0, -a * 0.3];
+  p.joints.upperArmL = [0, 0, Math.PI - 0.08];
+  p.joints.foreArmL = [0, 0, 0];
+  p.joints.handL = [0, 0, 0];
+  p.joints.upperArmR = [-0.4, 0, -0.9];
+  p.joints.foreArmR = [-0.9, 0, 0];
+  p.joints.thighL = [-0.25 + kick * 0.15, 0, 0.04];
+  p.joints.thighR = [-0.05 - kick * 0.15, 0, -0.04];
+  p.joints.shinL = [0.45, 0, 0];
+  p.joints.shinR = [0.6, 0, 0];
+  p.joints.footL = [0.35, 0, 0];
+  p.joints.footR = [0.35, 0, 0];
+  return p;
+}

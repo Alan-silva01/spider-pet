@@ -63,7 +63,39 @@ O corpo vive no espaço virtual; os monitores vizinhos encostam em v, então atr
 
 Se o monitor onde ele estava é desplugado, ele reaparece caindo do alto do monitor principal.
 
+## Teia e balanço (marco 5)
+
+```
+            âncora (topo da área útil, no meio do caminho)
+               ●
+              ╱ ╲  corda de comprimento máximo L (só puxa, não empurra)
+             ╱   ╲
+   início  ╱       ╲  solta aqui (o pouso previsto chega no destino
+   🕷 ──pulo        ╲            ou o alcance para de crescer)
+                      ╲
+                        ⤵ voo balístico → pouso
+```
+
+1. **Plano** (`planSwing`): destino a pelo menos 3 h. Âncora no meio do caminho, 0,05 h abaixo do topo da área útil (`World.ceilingAbove`). Comprimento máximo da corda = **chão mais alto ao longo do caminho** − âncora − 0,25 h. Assim o arco nunca desce para uma área que não é tela (entre monitores de alturas diferentes).
+2. **Lançar** (0,25 s): braço aponta para a âncora; o fio cresce da mão até ela.
+3. **Pular**: vy = −3,2 h/s, vx = 2,2 h/s na direção do destino; a corda prende com o comprimento do momento.
+4. **Pêndulo** (`applyRope`): depois de cada passo, se o pé passou do comprimento, volta para o círculo e perde só a componente da velocidade que esticaria a corda. Amortecimento de 4% por segundo.
+5. **Encurtar**: primeiro a 1,6 h/s até o comprimento máximo (não raspar no chão); depois 0,5 h/s ao passar pelo ponto mais baixo (|ângulo| < 0,3 rad), até 65% do máximo. Encurtar no ponto mais baixo aumenta a velocidade (conservação do momento angular), como num balanço de parquinho.
+6. **Soltar no ponto ideal**: a cada passo, `predictLanding` calcula onde ele tocaria o chão do destino se soltasse agora. Solta quando esse ponto alcança o destino; ou quando o alcance começa a cair (passou do ângulo de maior alcance); ou depois de 5 s.
+7. **Voo** sem controle no ar (só gravidade), com **teto** no topo da área útil, e pouso pela varredura contínua de sempre. O pouso forte dispara o pouso agachado.
+
+Teste de energia: um pêndulo solto não ganha mais de 2% de energia e perde menos de 15% em 3 s.
+
+Medido no app real (16/12/2026, 1440 × 900): 4 balanços seguidos pousaram a 0, 13, 16 e 1 v do destino.
+
+### Pose de balanço
+
+O corpo gira no **quadril** para ficar alinhado com a corda (`hips.z = −ângulo`), e a raiz é deslocada para o **pé** continuar exatamente no ponto da física. Nessa fase o personagem fica de frente (a rotação acontece no plano da tela).
+
+## "IA de movimento" (sem nada externo)
+
+`chooseSwingTarget`: candidatos são o meio e os quartos dos **outros** monitores (peso 2,5×) e os dois lados do monitor atual (peso 1×), todos a pelo menos 3 h de distância, com peso maior quanto mais longe (até 3×). Um sorteio entre eles evita ficar previsível. O comportamento escolhe "balançar" com peso 1,6, contra 4 para parado, 4 para andar e 1 para correr, sem repetir a mesma ação três vezes.
+
 ## Próximos marcos
 
-- Marco 5: corda/pêndulo, soltar no ponto ideal, voo e pouso entre monitores.
-- Marco 6: colisão com janelas (swept AABB, escorregar na parede).
+- Marco 6: colisão com janelas (swept AABB, escorregar na parede), âncoras nas bordas de janelas.

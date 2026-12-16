@@ -74,8 +74,8 @@ describe("comportamento", () => {
     for (let i = 2; i < seq.length; i++) {
       expect(seq[i] === seq[i - 1] && seq[i] === seq[i - 2]).toBe(false);
     }
-    // E usa as três ações.
-    expect(new Set(seq).size).toBe(3);
+    // E usa todas as ações (parado, andar, correr e balançar).
+    expect(new Set(seq).size).toBe(4);
   });
 
   it("depois de bater numa borda, vai para o outro lado", () => {

@@ -6,14 +6,14 @@
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
 import {
-  type Aim, blendPoses, celebratePose, pullPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
+  type Aim, blendPoses, celebratePose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
   sleepPose, smoothstep, stretchPose, wavePose,
 } from "./pose";
 
 export type AnimState =
   | "idle" | "locomotion" | "fall" | "land" | "sleep"
   | "wave" | "drink" | "celebrate" | "sad" | "stretch"
-  | "web_shoot" | "pull";
+  | "web_shoot" | "pull" | "swing";
 
 /** Tempo de transição ao ENTRAR em cada estado (s). Faixa pedida: 0,1 a 0,4 s. */
 export const FADE_IN: Record<AnimState, number> = {
@@ -29,6 +29,7 @@ export const FADE_IN: Record<AnimState, number> = {
   stretch: 0.4,
   web_shoot: 0.1,
   pull: 0.15,
+  swing: 0.12,
 };
 
 /** Tempo mínimo em cada estado antes de aceitar outra troca (s). */
@@ -45,6 +46,7 @@ export const MIN_TIME: Record<AnimState, number> = {
   stretch: 0.3,
   web_shoot: 0.2,
   pull: 0.2,
+  swing: 0.1,
 };
 
 export interface AnimParams {
@@ -54,6 +56,8 @@ export interface AnimParams {
   landImpact: number;
   /** Para onde apontar o braço (teia). */
   aim?: Aim;
+  /** Ângulo da corda no balanço (rad). */
+  ropeAngle?: number;
 }
 
 export class Animator {
@@ -127,6 +131,8 @@ export class Animator {
         return webShootPose(this.stateTime, params.aim ?? { angle: 2.4, side: "L" });
       case "pull":
         return pullPose(this.stateTime, params.aim ?? { angle: 2.4, side: "L" });
+      case "swing":
+        return swingPose(this.clock, params.ropeAngle ?? 0);
     }
   }
 }

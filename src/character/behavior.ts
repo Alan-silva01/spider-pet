@@ -1,10 +1,11 @@
 // Comportamento autônomo: escolhe a próxima ação com pesos e memória curta
 // (não repete a mesma ação três vezes seguidas).
 //
-// Marco 2: ficar parado, andar e correr. Escalar, balançar e observar o cursor
-// entram nos marcos 4 e 5. Dormir é decidido pelo controlador (ociosidade/bandeja).
+// Ficar parado, andar, correr e (marco 5) balançar na teia para longe. Dormir é
+// decidido pelo controlador (ociosidade/bandeja). O destino do balanço é escolhido
+// pelo controlador (`chooseSwingTarget`), que conhece os monitores.
 
-export type ActionKind = "idle" | "walk" | "run";
+export type ActionKind = "idle" | "walk" | "run" | "swing";
 
 export interface Action {
   kind: ActionKind;
@@ -16,7 +17,7 @@ export interface Action {
   speedH: number;
 }
 
-const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1 };
+const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1, swing: 1.6 };
 
 export type Rng = () => number;
 
@@ -68,7 +69,10 @@ export class Behavior {
         ? { kind, duration: 2.5 + r * 5, dir: 0, speedH: 0 }
         : kind === "walk"
           ? { kind, duration: 2 + r * 5, dir, speedH: 0.45 + this.rng() * 0.15 }
-          : { kind, duration: 1.2 + r * 2, dir, speedH: 1.5 + this.rng() * 0.4 };
+          : kind === "run"
+            ? { kind, duration: 1.2 + r * 2, dir, speedH: 1.5 + this.rng() * 0.4 }
+            : // Balançar: o controlador assume; a duração é só um limite de segurança.
+              { kind, duration: 8, dir, speedH: 0 };
     this.elapsed = 0;
     return this.current;
   }
