@@ -55,6 +55,8 @@ Para andar em cima das janelas, o app lê só a posição e o tamanho delas (nun
 
 Na primeira vez no macOS, as configurações abrem sozinhas com essa explicação. Em modo de desenvolvimento, o macOS dá a permissão ao **app do terminal** que rodou `npm run tauri dev` (Terminal, iTerm, VS Code...). Depois de liberar, feche e abra o Spider-Pet de novo.
 
+Para ver na hora: bandeja → **Lembrar de água agora**. A contagem dos intervalos fica salva, então reiniciar o app não empurra o próximo lembrete para frente.
+
 A puxada é cancelada se você mexer o mouse contra ela ou apertar **Esc** (configurável). O Esc só fica reservado durante a puxada (cerca de 1 s), para não atrapalhar outros apps.
 
 ## Onde fica a configuração

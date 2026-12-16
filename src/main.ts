@@ -145,6 +145,7 @@ async function start(): Promise<void> {
   await onTrayAction((a) => {
     if (a === "sleep-toggle") controller?.toggleSleep();
     else if (a === "drink-now") director?.drinkNow();
+    else if (a === "remind-water") director?.remindNow("agua");
     else if (a === "summary") director?.summary();
   });
 }

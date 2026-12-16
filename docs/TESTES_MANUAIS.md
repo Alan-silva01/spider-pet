@@ -165,11 +165,14 @@ Preparação: `npm run tauri dev`. Com o modo depuração ligado, a caixa de est
 
 ## Marco 6: janelas e paredes
 
+Para ver o lembrete de água na hora (com a teia puxando o cursor): bandeja → **Lembrar de água agora**.
+
 Preparação: deixe 2 ou 3 janelas normais abertas (não maximizadas, não em tela cheia), com o topo bem abaixo da barra de menus. Com o modo depuração ligado, os topos onde ele pode ficar aparecem como **linhas verdes**. O terminal mostra "escalada: começou/terminou" e "zip: começou/terminou".
 
 ### Escalar
 
-1. [ ] Andando até a borda da tela, às vezes ele **sobe pela borda** (de perfil, mão sobre mão), fica um pouco pendurado e **pula de volta** para o chão.
+1. [ ] Andando até a borda da tela, às vezes ele **sobe pela borda**: de costas para você, braços e pernas abertos em X, a mão e o pé do lado da borda **encostando na borda**, mãos e pés grudados (sem escorregar) enquanto o corpo sobe.
+1a. [ ] Pendurado, ele olha para você por cima do ombro e desce de um destes jeitos: **pula**, **desce num fio de teia** ou **lança a teia e sai balançando** para dentro da tela.
 2. [ ] Com uma janela que desce até perto do Dock/barra de tarefas, ele às vezes anda até a **lateral** dela, sobe e **fica em pé no topo**.
 3. [ ] Ele não escala janelas que ficam "flutuando" longe do chão.
 

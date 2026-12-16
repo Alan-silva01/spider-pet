@@ -24,7 +24,7 @@
 
 ## Situação nos marcos 2 a 5
 
-Procedurais também: `wave`, `drink`, `celebrate`, `sad`, `stretch` (marco 3), `web_shoot` e `pull` (marco 4, braço mirando o alvo) e `swing` (marco 5, corpo girado no quadril para seguir a corda, as duas mãos juntas acima da cabeça segurando a teia) e `climb` (marco 6, de perfil para a parede, mão sobre mão).
+Procedurais também: `wave`, `drink`, `celebrate`, `sad`, `stretch` (marco 3), `web_shoot` e `pull` (marco 4, braço mirando o alvo) e `swing` (marco 5, corpo girado no quadril para seguir a corda, as duas mãos juntas acima da cabeça segurando a teia) e `climb` (marco 6, de costas, em X, mãos e pés por IK de dois ossos grudados na parede).
 
 ## Situação no marco 2
 

@@ -115,7 +115,7 @@ O **topo** de cada janela aberta vira uma plataforma (`computePlatforms`):
 ```
  parede (borda da tela ou lateral de janela)
    ┃  ← passa por cima quando do outro lado já há chão na altura do pé
-   ┃🕷  sobe a 0,75 h/s (ritmo mão sobre mão: 0,45–1,2 × )
+   ┃🕷  sobe a ≈ 0,5 h/s, de costas, em X (velocidade casada com a passada)
    ┃
  ──┸── chão  ← anda até encostar (0,55 h/s)
 ```
@@ -125,7 +125,11 @@ O **topo** de cada janela aberta vira uma plataforma (`computePlatforms`):
   - degrau entre monitores de alturas diferentes (sobe do mais baixo para o chão do mais alto);
   - laterais de janelas que descem até 0,5 h do pé, com o topo ao menos 1,2 h acima dele, lateral visível (nenhuma janela da frente cobrindo) e plataforma logo depois da borda.
 - **Passar por cima**: a cada passo, confere o ponto do outro lado da parede (1,6 × meia largura) na altura do pé. Se ali há chão a até um degrau de distância (e ele já subiu mais que dois degraus), faz um arco de 0,4 s até lá.
-- **Sem topo** (borda externa da tela): sobe até uma altura sorteada (entre 1,2 h abaixo do teto e 1,6 h acima do chão) ou até o teto, fica pendurado de 0,8 a 2,4 s e pula para longe da parede (vx = 1,1 h/s, vy = −1,2 h/s).
+- **Pose** (`climbPose`): de costas para a câmera, grudado na parede, braços em "W" e pernas em losango (cotovelos e joelhos para fora), como uma aranha vista de trás. Mãos e pés por **IK de dois ossos**: a mão e o pé do lado da borda ficam exatamente na borda (o centro do corpo fica a 0,28 h dela). Passada cruzada (mão L com pé R). Quem está apoiado desce no corpo na mesma velocidade em que o corpo sobe (`CLIMB_SPEED_H = curso × ω / π`), então fica parado na tela, sem escorregar; quem está no ar desgruda 0,07 da parede. Teste com o modelo 3D real em `climb-pose.test.ts`.
+- **Sem topo** (borda externa da tela): sobe até uma altura sorteada (entre 1,2 h abaixo do teto e 1,6 h acima do chão) ou até o teto, fica pendurado de 0,8 a 2,4 s olhando para você por cima do ombro e desce de um destes jeitos (sorteado):
+  - **pular** (30%): vx = 1,1 h/s para longe da parede, vy = −1,2 h/s;
+  - **fio de teia** (35%, `RappelAction`): prende a teia 1,7 h acima, solta da parede (0,45 s), desce pendurado a até 0,9 h/s balançando de leve e solta a 0,2 h do chão;
+  - **balanço** (35%): lança a teia para dentro da tela e sai balançando (`SwingAction` com `fromWall`: não cai enquanto lança e sai empurrando a parede). Sem espaço para a teia, pula.
 - Andando normalmente e batendo numa borda da tela, há 40% de chance de ele resolver subir.
 
 ### Zip (`ZipAction`)

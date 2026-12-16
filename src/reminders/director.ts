@@ -18,7 +18,7 @@ import type { Config, Stats, WaterAnswer } from "../config/types";
 import type { AnimState } from "../character/animator";
 import type { BubbleButton, BubbleData } from "../renderer/frame";
 import {
-  dayKey, dueReminder, markDailyDone, markShown, newSchedState, type ReminderId, type SchedState, snooze,
+  dayKey, dueReminder, markDailyDone, markShown, newSchedState, type ReminderId, rules, type SchedState, snooze,
 } from "./scheduler";
 import { clockText, fillTemplate } from "./template";
 
@@ -101,6 +101,23 @@ export class ReminderDirector {
     this.sched.agenda = { ...(stats.agenda as SchedState["agenda"]) };
     this.sched.diarios = { ...(stats.diarios as SchedState["diarios"]) };
     this.sched.silencioAte = stats.silencioAte;
+    // Base dos intervalos salva: reiniciar o app não zera a contagem (antes, cada
+    // reinício empurrava o primeiro lembrete de água mais 1 hora para frente).
+    let fresh = false;
+    for (const [id, rule] of Object.entries(rules(config))) {
+      const key = id as ReminderId;
+      if (rule.kind === "interval" && this.sched.agenda[key] === undefined) {
+        this.sched.agenda[key] = now.getTime();
+        fresh = true;
+      }
+    }
+    if (fresh) this.persistSchedule();
+  }
+
+  /** Bandeja: mostra um lembrete agora (para testar ou lembrar na hora). */
+  remindNow(id: ReminderId): void {
+    if (this.active) this.close();
+    this.show(id);
   }
 
   setConfig(c: Config): void {

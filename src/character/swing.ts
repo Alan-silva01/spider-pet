@@ -80,13 +80,15 @@ export class SwingAction implements Maneuver {
     body: Body,
     private readonly h: number,
     private readonly gravity: number,
+    /** Saindo de uma parede (lado da parede): não cai enquanto lança e sai empurrando a parede. */
+    private readonly fromWall: 1 | -1 | null = null,
   ) {
     this.dir = plan.targetX >= body.x ? 1 : -1;
     this.startX = body.x;
   }
 
   kinematic(): boolean {
-    return false;
+    return this.fromWall !== null && this.phase === "shoot";
   }
 
   interruptible(): boolean {
@@ -205,8 +207,14 @@ export class SwingAction implements Maneuver {
   /** Pulo inicial: para cima e na direção do destino; a corda prende no ar. */
   private jump(b: Body): void {
     b.grounded = false;
-    b.vy = -this.h * 3.2;
-    b.vx = this.dir * this.h * 2.2;
+    if (this.fromWall !== null) {
+      // Empurra a parede com os pés para o lado de dentro da tela.
+      b.vy = -this.h * 0.6;
+      b.vx = -this.fromWall * this.h * 1.8;
+    } else {
+      b.vy = -this.h * 3.2;
+      b.vx = this.dir * this.h * 2.2;
+    }
     const a = this.plan.anchor;
     this.rope = { ax: a.x, ay: a.y, length: Math.hypot(b.x - a.x, b.y - a.y) };
     this.phase = "swing";

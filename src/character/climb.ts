@@ -11,6 +11,10 @@ import type { Body, BodyParams, StepEvents, StepInput } from "../physics/body";
 import type { World } from "../physics/world";
 import type { AnimParams, AnimState } from "./animator";
 import type { Maneuver } from "./maneuver";
+import { CLIMB_FACING, CLIMB_GAIT_W, CLIMB_SPEED_H, CLIMB_WALL_DIST } from "./pose";
+
+/** Como descer da parede depois de ficar pendurado. */
+export type ClimbExit = "jump" | "rappel" | "swing";
 
 export interface ClimbPlan {
   /** x da parede. */
@@ -23,12 +27,13 @@ export interface ClimbPlan {
   hangS: number;
   /** Janela dona da parede (para logs/depuração), ou null se é a borda da tela. */
   windowId: number | null;
+  /** Como descer se ficar pendurado (sorteado pelo controlador). */
+  exit: ClimbExit;
 }
 
 export type ClimbPhase = "approach" | "climb" | "over" | "hang" | "drop" | "done";
 
 const WALK_H = 0.55; // alturas por segundo, andando até a parede
-const CLIMB_H = 0.75; // subindo
 const OVER_S = 0.4;
 const MAX_APPROACH_S = 12;
 const MAX_CLIMB_S = 14;
@@ -37,7 +42,10 @@ export class ClimbAction implements Maneuver {
   readonly label = "escalada";
   phase: ClimbPhase = "approach";
   t = 0;
-  private cycle = 0;
+  /** Fase da passada (mãos e pés); avança só subindo, casada com a velocidade. */
+  private gait = 0;
+  /** Pedido para o controlador continuar com outra manobra ao terminar. */
+  followUp: Exclude<ClimbExit, "jump"> | null = null;
   private overFrom = { x: 0, y: 0 };
   private overTo = { x: 0, y: 0 };
   private startY = 0;
@@ -55,9 +63,9 @@ export class ClimbAction implements Maneuver {
     return this.phase === "done";
   }
 
-  /** Onde o pé fica encostado na parede. */
-  private get wallStandX(): number {
-    return this.plan.wallX - this.plan.dir * (this.halfW + 1);
+  /** Onde fica o centro do corpo, de costas, com a mão do lado da borda na borda. */
+  get wallStandX(): number {
+    return this.plan.wallX - this.plan.dir * CLIMB_WALL_DIST * this.h;
   }
 
   kinematic(): boolean {
@@ -99,11 +107,10 @@ export class ClimbAction implements Maneuver {
       }
 
       case "climb": {
-        // Ritmo de mão-sobre-mão: anda mais quando o braço puxa.
-        this.cycle += dt * 3.2;
-        const speed = CLIMB_H * this.h * (0.45 + 0.75 * Math.abs(Math.sin(this.cycle)));
+        // Velocidade constante casada com a passada: quem está apoiado não escorrega.
+        this.gait += CLIMB_GAIT_W * dt;
         b.x = this.wallStandX;
-        b.y -= speed * dt;
+        b.y -= CLIMB_SPEED_H * this.h * dt;
         b.vx = 0;
         b.vy = 0;
 
@@ -148,6 +155,12 @@ export class ClimbAction implements Maneuver {
       case "hang":
         b.x = this.wallStandX;
         if (this.t >= this.plan.hangS) {
+          if (this.plan.exit !== "jump") {
+            // Desce na teia (fio ou balanço): o controlador continua com a outra manobra.
+            this.followUp = this.plan.exit;
+            this.phase = "done";
+            break;
+          }
           // Pula para longe da parede.
           b.vx = -this.plan.dir * this.h * 1.1;
           b.vy = -this.h * 1.2;
@@ -178,15 +191,15 @@ export class ClimbAction implements Maneuver {
   }
 
   params(b: Body): Partial<AnimParams> {
-    return {
-      speedH: Math.abs(b.vx) / this.h,
-      climbRate: this.phase === "climb" ? 1 : this.phase === "over" ? 1.5 : 0,
-    };
+    // Pendurado, vira a cabeça aos poucos para olhar você por cima do ombro.
+    const look = this.phase === "hang" ? Math.min(1, this.t / 0.6) : 0;
+    return { speedH: Math.abs(b.vx) / this.h, climb: { gait: this.gait, dir: this.plan.dir, look } };
   }
 
   facing(): number | null {
-    // De perfil, olhando para a parede (um tiquinho para a tela, para ver o rosto).
-    return this.phase === "climb" || this.phase === "hang" || this.phase === "over" ? this.plan.dir * 1.45 : null;
+    // De costas, grudado na parede (gira pelo lado da parede).
+    const on = this.phase === "climb" || this.phase === "hang" || this.phase === "over";
+    return on ? this.plan.dir * CLIMB_FACING : null;
   }
 
   line(): null {

@@ -81,7 +81,7 @@ describe("escalada", () => {
     const cands = climbCandidates(world, b, H, P.stepUp);
     const left = cands.find((c) => c.windowId === 7 && c.dir === 1)!;
     expect(left).toBeDefined();
-    const m = new ClimbAction({ ...left, hangY: -Infinity, hangS: 1 }, H, P);
+    const m = new ClimbAction({ ...left, hangY: -Infinity, hangS: 1, exit: "jump" }, H, P);
     const r = run(world, b, m);
     expect(r.phases).toEqual(["approach", "climb", "over", "done"]);
     expect(b.grounded).toBe(true);
@@ -95,7 +95,7 @@ describe("escalada", () => {
     const b: Body = { x: 1200, y: FLOOR, vx: 0, vy: 0, grounded: true, dir: 1 };
     const edge = climbCandidates(world, b, H, P.stepUp).find((c) => c.windowId === null && c.dir === 1)!;
     expect(edge.wallX).toBe(1440);
-    const m = new ClimbAction({ ...edge, hangY: 450, hangS: 0.5 }, H, P);
+    const m = new ClimbAction({ ...edge, hangY: 450, hangS: 0.5, exit: "jump" }, H, P);
     const r = run(world, b, m);
     expect(r.phases).toEqual(["approach", "climb", "hang", "drop", "done"]);
     expect(b.y).toBe(FLOOR);
@@ -108,7 +108,7 @@ describe("escalada", () => {
     const b: Body = { x: 1700, y: 1000, vx: 0, vy: 0, grounded: true, dir: -1 };
     const wall = climbCandidates(world, b, H, P.stepUp).find((c) => c.dir === -1)!;
     expect(wall.wallX).toBe(1440);
-    const m = new ClimbAction({ ...wall, hangY: -Infinity, hangS: 1 }, H, P);
+    const m = new ClimbAction({ ...wall, hangY: -Infinity, hangS: 1, exit: "jump" }, H, P);
     run(world, b, m);
     expect(b.x).toBeLessThan(1440);
     expect(b.y).toBe(820);
@@ -157,5 +157,38 @@ describe("balanço com janelas", () => {
     const r = run(world, b, s);
     expect(r.phases).toContain("flight");
     expect(b.grounded).toBe(true);
+  });
+});
+
+describe("descer da parede", () => {
+  it("desce num fio de teia até perto do chão e pousa", async () => {
+    const { RappelAction } = await import("./rappel");
+    const world = new World(layout(mon(0, 0, 0, 1440, 900)));
+    const b: Body = { x: 1440 - 0.28 * H, y: 400, vx: 0, vy: 0, grounded: false, dir: 1 };
+    const m = new RappelAction(b, 1, H, world);
+    expect(m.anchor.y).toBeLessThan(400 - H); // fio preso acima da cabeça
+    const r = run(world, b, m);
+    expect(r.phases).toEqual(["shoot", "out", "lower", "drop", "done"]);
+    expect(b.grounded).toBe(true);
+    expect(b.y).toBe(FLOOR);
+    expect(b.x).toBeLessThan(1440 - 0.28 * H); // afastou da parede
+    expect(r.maxStep).toBeLessThan(10);
+  });
+
+  it("sai balançando da parede para dentro da tela", () => {
+    const world = new World(layout(mon(0, 0, 0, 1440, 900)));
+    const b: Body = { x: 1440 - 0.28 * H, y: 450, vx: 0, vy: 0, grounded: false, dir: 1 };
+    const plan = planSwing(world, b, H, 1440 - 6 * H)!;
+    expect(plan).not.toBeNull();
+    const s = new SwingAction(plan, b, H, G, 1);
+    const y0 = b.y;
+    // Lançando: não cai da parede.
+    for (let i = 0; i < 10; i++) {
+      if (s.kinematic()) s.after(b, NO_EVENTS, FIXED_DT, world);
+    }
+    expect(b.y).toBe(y0);
+    run(world, b, s);
+    expect(b.grounded).toBe(true);
+    expect(b.x).toBeLessThan(1440 - 2 * H);
   });
 });

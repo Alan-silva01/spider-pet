@@ -29,6 +29,7 @@ import { type Maneuver, NO_EVENTS } from "./maneuver";
 import { planSwing, SwingAction } from "./swing";
 import { chooseSwingTarget, climbCandidates, pickRandom, zipCandidates } from "./targets";
 import { planZip, ZipAction } from "./zip";
+import { RappelAction } from "./rappel";
 import { WebAction, type WebOutcome } from "./web";
 
 const BASE_HEIGHT_V = 160;
@@ -205,6 +206,36 @@ export class PetController implements PetHooks {
     }
   }
 
+  /** Pendurado na parede: desce num fio de teia ou sai balançando (se não der, pula). */
+  private leaveWall(c: ClimbAction): void {
+    const b = this.body;
+    const h = this.heightV;
+    const dir = c.plan.dir;
+    let m: Maneuver | null = null;
+    if (c.followUp === "rappel") {
+      m = new RappelAction(b, dir, h, this.world);
+    } else {
+      const mon = this.world.layout.monitors.find((mm) => b.x >= mm.bounds.x && b.x < mm.bounds.x + mm.bounds.width);
+      if (mon) {
+        const wa = mon.workArea;
+        const target = Math.min(wa.x + wa.width - h, Math.max(wa.x + h, b.x - dir * h * (4 + Math.random() * 4)));
+        const plan = planSwing(this.world, b, h, target);
+        if (plan) m = new SwingAction(plan, b, h, this.config.fisica.gravidade, dir);
+      }
+    }
+    if (m) {
+      this.move = m;
+      void frontendLog("info", `${m.label}: saindo da parede em y=${b.y.toFixed(0)}`);
+      return;
+    }
+    // Sem espaço para a teia: pula.
+    b.vx = -dir * h * 1.1;
+    b.vy = -h * 1.2;
+    b.dir = dir === 1 ? -1 : 1;
+    b.grounded = false;
+    this.anim.request("fall", true);
+  }
+
   /** Começa uma manobra escolhida pelo comportamento; se não der, descansa um pouco. */
   private startManeuver(kind: "swing" | "climb" | "zip"): void {
     const b = this.body;
@@ -223,7 +254,10 @@ export class PetController implements PetHooks {
         const ceil = this.world.ceilingAbove(t.wallX - t.dir * 4, b.y) ?? b.y - h * 4;
         // Na borda da tela (sem topo), para numa altura sorteada e pula de volta.
         const hangY = t.windowId === null ? ceil + h * 1.2 + Math.random() * Math.max(0, b.y - ceil - h * 2.8) : -Infinity;
-        m = new ClimbAction({ wallX: t.wallX, dir: t.dir, hangY, hangS: 0.8 + Math.random() * 1.6, windowId: t.windowId }, h, this.params);
+        // Para descer: às vezes pula, às vezes desce num fio de teia, às vezes sai balançando.
+        const r = Math.random();
+        const exit = r < 0.3 ? "jump" : r < 0.65 ? "rappel" : "swing";
+        m = new ClimbAction({ wallX: t.wallX, dir: t.dir, hangY, hangS: 0.8 + Math.random() * 1.6, windowId: t.windowId, exit }, h, this.params);
       }
     } else {
       const to = pickRandom(zipCandidates(this.world, b, h));
@@ -446,7 +480,8 @@ export class PetController implements PetHooks {
     if (mv?.done) {
       void frontendLog("info", `${mv.label}: terminou em x=${b.x.toFixed(0)}, y=${b.y.toFixed(0)}`);
       this.move = null;
-      this.behavior.rest(1 + Math.random() * 1.5);
+      if (mv instanceof ClimbAction && mv.followUp) this.leaveWall(mv);
+      else this.behavior.rest(1 + Math.random() * 1.5);
     }
 
     if (ev.blocked && targetVx !== 0 && !this.move) {

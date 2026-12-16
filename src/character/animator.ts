@@ -60,8 +60,8 @@ export interface AnimParams {
   aim?: Aim;
   /** Ângulo da corda no balanço (rad). */
   ropeAngle?: number;
-  /** Velocidade do ciclo de escalada (0 = parado na parede). */
-  climbRate?: number;
+  /** Escalada: fase da passada, lado da parede e quanto olha para você. */
+  climb?: { gait: number; dir: 1 | -1; look: number };
 }
 
 export class Animator {
@@ -70,7 +70,6 @@ export class Animator {
   stateTime = 0;
   /** Relógio global (s), usado pelos geradores com movimento contínuo. */
   clock = 0;
-  private climbPhase = 0;
   /** Fase do ciclo de passos (rad). Avança com a distância, não com o tempo. */
   phase = 0;
   private from: Pose | null = null;
@@ -93,7 +92,6 @@ export class Animator {
     // Passada ≈ 0,7 altura por ciclo (2π) andando; um pouco maior correndo.
     const stride = 0.7 + Math.min(1, params.speedH / 1.6) * 0.5;
     this.phase = (this.phase + (params.speedH * dt * Math.PI * 2) / stride) % (Math.PI * 2);
-    this.climbPhase = (this.climbPhase + dt * 3.2 * (params.climbRate ?? 0)) % (Math.PI * 2);
 
     const target = this.poseFor(params);
     const fade = FADE_IN[this.state];
@@ -140,7 +138,7 @@ export class Animator {
       case "swing":
         return swingPose(this.clock, params.ropeAngle ?? 0);
       case "climb":
-        return climbPose(this.climbPhase, this.clock);
+        return climbPose(params.climb?.gait ?? 0, this.clock, params.climb?.dir ?? 1, params.climb?.look ?? 0);
     }
   }
 }

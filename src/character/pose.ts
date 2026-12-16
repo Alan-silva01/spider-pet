@@ -375,29 +375,149 @@ export function swingPose(t: number, ropeAngle: number): Pose {
 }
 
 // ------------------------------------------------------------------ escalada (marco 6)
+//
+// Estilo "aranha na parede", pensado para a câmera de frente do app: ele fica DE COSTAS
+// para você, grudado na parede (a área de trabalho), com braços e pernas abertos em X,
+// cotovelos e joelhos para fora, como uma aranha vista de trás. A mão e o pé do lado
+// da borda tocam exatamente a borda da tela. Passada cruzada (mão esquerda junto com o
+// pé direito); quem está apoiado fica GRUDADO no lugar enquanto o corpo sobe.
+//
+// Mãos e pés são posicionados por cinemática inversa (IK de dois ossos): primeiro
+// escolhemos onde cada um toca; depois calculamos ombro/cotovelo e quadril/joelho.
+//
+// Unidades: as do modelo cru (altura 1,065; ver hero-model.ts), com o tronco reto.
+
+/** Distância (em alturas) entre o centro do corpo e a borda da tela, escalando. */
+export const CLIMB_WALL_DIST = 0.28;
+/** Virado de costas para a câmera. */
+export const CLIMB_FACING = Math.PI;
+const RAW = 1.065;
+const STROKE = 0.26; // curso de cada apoio (cru)
+/** Velocidade angular da passada (rad/s) e velocidade de subida correspondente (alturas/s). */
+export const CLIMB_GAIT_W = 6.5;
+export const CLIMB_SPEED_H = ((STROKE / RAW) * CLIMB_GAIT_W) / Math.PI;
+
+type V3 = [number, number, number];
+type M3 = [number, number, number, number, number, number, number, number, number]; // linha a linha
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a: V3): V3 => mul(a, 1 / (len(a) || 1));
+
+function mm(a: M3, b: M3): M3 {
+  const r = new Array(9).fill(0) as M3;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) r[i * 3 + j] += a[i * 3 + k] * b[k * 3 + j];
+  return r;
+}
+const mv = (m: M3, v: V3): V3 => [
+  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+];
+const tr = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+const rx = (t: number): M3 => [1, 0, 0, 0, Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t)];
+const rz = (t: number): M3 => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t), 0, 0, 0, 1];
+
+/** Euler XYZ (como o Three.js: R = Rx·Ry·Rz) de uma matriz de rotação. */
+function eulerXYZ(m: M3): V3 {
+  const y = Math.asin(Math.max(-1, Math.min(1, m[2])));
+  if (Math.abs(m[2]) < 0.9999) return [Math.atan2(-m[5], m[8]), y, Math.atan2(-m[1], m[0])];
+  return [Math.atan2(m[7], m[4]), y, 0];
+}
+
+/** Rotação (só X e Z) que leva o osso, que aponta para baixo em repouso, até a direção `d`. */
+function aimBone(d: V3): { e: V3; m: M3 } {
+  // Rx(x)·Rz(z)·(0,−1,0) = (sin z, −cos z·cos x, −cos z·sin x)
+  const z = Math.asin(Math.max(-1, Math.min(1, d[0])));
+  const x = Math.atan2(-d[2], -d[1]);
+  return { e: [x, 0, z], m: mm(rx(x), rz(z)) };
+}
 
 /**
- * Subindo pela parede, de perfil e olhando para ela (o controlador vira o corpo).
- * Mão sobre mão: um braço estica para cima enquanto o outro puxa; os joelhos sobem
- * alternados. `phase` avança só enquanto sobe; parado, ele só respira.
- * Rotação X negativa = para a frente (na direção da parede).
+ * IK de dois ossos: raiz `s`, alvo `t`, comprimentos l1/l2, `pole` = para onde o
+ * cotovelo/joelho aponta. Devolve as rotações do osso de cima, do de baixo e a
+ * matriz acumulada (para orientar mão/pé).
  */
-export function climbPose(phase: number, clock: number): Pose {
+function twoBone(s: V3, t: V3, l1: number, l2: number, pole: V3): { a: V3; b: V3; acc: M3 } {
+  let to = sub(t, s);
+  const d = Math.max(Math.abs(l1 - l2) + 1e-3, Math.min(l1 + l2 - 1e-3, len(to)));
+  const n = norm(to);
+  to = mul(n, d);
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const r = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const pp = norm(sub(pole, mul(n, dot(pole, n))));
+  const elbow = add(mul(n, a), mul(pp, r)); // relativo à raiz
+  const up = aimBone(norm(elbow));
+  const foreWorld = norm(sub(to, elbow));
+  const lo = aimBone(mv(tr(up.m), foreWorld)); // no espaço do osso de cima
+  return { a: up.e, b: lo.e, acc: mm(up.m, lo.m) };
+}
+
+/** Posições cruas das raízes dos membros com o tronco reto (ver hero-model.ts). */
+const SHOULDER = (s: number): V3 => [0.135 * s, 0.54 + 0.03 + 0.11 + 0.135, 0];
+const HIP = (s: number): V3 => [0.065 * s, 0.54 - 0.03, 0];
+const ARM = [0.17, 0.16] as const;
+const LEG = [0.24, 0.23] as const;
+/** Plano da parede à frente da barriga (z local, cru). */
+const WALL_Z = 0.13;
+
+/**
+ * Pose de escalada (de costas). `gait` = fase da passada (avança só subindo);
+ * `dir` = lado da borda (1 = direita da tela); `look` 0–1 = quanto vira a cabeça
+ * por cima do ombro para olhar você (pendurado).
+ */
+export function climbPose(gait: number, clock: number, dir: 1 | -1, look = 0): Pose {
   const p = zeroPose();
-  const s = Math.sin(phase);
-  const breathe = Math.sin(clock * 2) * 0.03;
-  p.joints.spine = [-0.12, 0, 0];
-  p.joints.chest = [-0.05 + breathe, 0, 0];
-  p.joints.head = [-0.35, 0, 0]; // olhando para cima
-  p.joints.upperArmL = [-2.65 - 0.4 * s, 0, 0.12];
-  p.joints.upperArmR = [-2.65 + 0.4 * s, 0, -0.12];
-  p.joints.foreArmL = [-0.35 - 0.45 * Math.max(0, -s), 0, 0];
-  p.joints.foreArmR = [-0.35 - 0.45 * Math.max(0, s), 0, 0];
-  p.joints.thighL = [-0.85 + 0.45 * s, 0, 0.06];
-  p.joints.thighR = [-0.85 - 0.45 * s, 0, -0.06];
-  p.joints.shinL = [1.25 - 0.3 * s, 0, 0];
-  p.joints.shinR = [1.25 + 0.3 * s, 0, 0];
-  p.joints.footL = [-0.25, 0, 0];
-  p.joints.footR = [-0.25, 0, 0];
+  // De costas, o lado local +x (L) aparece à ESQUERDA da tela. O lado da borda é:
+  const wallSide = dir === 1 ? -1 : 1; // sinal local do lado que toca a borda
+  const reach = CLIMB_WALL_DIST * RAW; // distância lateral (crua) do centro até a borda
+
+  /** Curso do apoio: no apoio (0..π) desce de +1 a −1 (grudado enquanto o corpo sobe); no ar volta. */
+  const cycle = (ph: number) => {
+    const a = ((ph % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    if (a < Math.PI) return { u: 1 - (2 * a) / Math.PI, lift: 0 };
+    const k = (a - Math.PI) / Math.PI;
+    return { u: -1 + 2 * k, lift: Math.sin(Math.PI * k) };
+  };
+
+  // Tronco colado na parede; cabeça olhando para cima ou, pendurado, por cima do ombro.
+  const breathe = Math.sin(clock * 2.2) * 0.02;
+  p.joints.chest = [breathe, 0, 0];
+  const turn = -wallSide * look; // vira para o lado de dentro da tela
+  p.joints.neck = [-0.1 * (1 - look), 0.45 * turn, 0];
+  p.joints.head = [-0.4 * (1 - look), 0.75 * turn, 0];
+
+  for (const side of ["L", "R"] as const) {
+    const s = side === "L" ? 1 : -1;
+    const handPh = gait + (side === "L" ? 0 : Math.PI);
+    const footPh = gait + (side === "L" ? Math.PI : 0);
+
+    // Mão: aberta para o lado e para cima; a do lado da borda fica exatamente na borda.
+    const h = cycle(handPh);
+    const hx = s * reach;
+    const hy = 0.97 + (h.u * STROKE) / 2;
+    const ht: V3 = [hx, hy, WALL_Z - 0.027 - h.lift * 0.07];
+    // Cotovelo para fora e um pouco para baixo.
+    const arm = twoBone(SHOULDER(s), ht, ARM[0], ARM[1], [s * 1, -0.7, -0.3]);
+    p.joints[`upperArm${side}`] = arm.a;
+    p.joints[`foreArm${side}`] = arm.b;
+    // Palma na parede, dedos para cima e para fora.
+    p.joints[`hand${side}`] = eulerXYZ(mm(tr(arm.acc), rz(Math.PI - s * 0.5)));
+
+    // Pé: aberto, joelho para fora e para cima (agachado de sapo).
+    const f = cycle(footPh);
+    const fx = s * (reach - 0.02);
+    const fy = 0.27 + (f.u * STROKE) / 2;
+    const ft: V3 = [fx, fy, WALL_Z - 0.04 - f.lift * 0.07];
+    const leg = twoBone(HIP(s), ft, LEG[0], LEG[1], [s * 1, 0.8, -0.35]);
+    p.joints[`thigh${side}`] = leg.a;
+    p.joints[`shin${side}`] = leg.b;
+    // Sola na parede, ponta para cima e para fora.
+    p.joints[`foot${side}`] = eulerXYZ(mm(tr(leg.acc), mm(rz(-s * 0.6), rx(-Math.PI / 2))));
+  }
+  void wallSide;
   return p;
 }

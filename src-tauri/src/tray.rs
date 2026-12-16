@@ -16,6 +16,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let pause = MenuItem::with_id(app, "pause", "Pausar", true, None::<&str>)?;
     let sleep = MenuItem::with_id(app, "sleep", "Fazer ele dormir", true, None::<&str>)?;
     let drink = MenuItem::with_id(app, "drink", "Beber água agora", true, None::<&str>)?;
+    let remind = MenuItem::with_id(app, "remind-water", "Lembrar de água agora", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Configurações…", true, None::<&str>)?;
     let summary = MenuItem::with_id(app, "summary", "Resumo do dia", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
@@ -23,7 +24,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep0 = PredefinedMenuItem::separator(app)?;
 
-    let menu = Menu::with_items(app, &[&cups, &sep0, &pause, &sleep, &sep1, &drink, &summary, &settings, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&cups, &sep0, &pause, &sleep, &sep1, &remind, &drink, &summary, &settings, &sep2, &quit])?;
 
     let pause_item = pause.clone();
     *app.state::<AppState>().sleep_item.lock().unwrap() = Some(sleep.clone());
@@ -55,6 +56,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "drink" => {
                 let _ = app.emit("tray-action", "drink-now");
+            }
+            "remind-water" => {
+                // Mostra o lembrete de água já (balão + teia puxando o cursor até o "Sim").
+                let _ = app.emit("tray-action", "remind-water");
             }
             "summary" => {
                 let _ = app.emit("tray-action", "summary");
