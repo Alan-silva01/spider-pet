@@ -12,6 +12,8 @@
 │ idle.rs          segundos sem mouse/teclado (só o tempo)           │
 │ stats.rs         stats.json: copos por dia, agenda dos lembretes   │
 │ cursor.rs        posição do cursor; áreas clicáveis do balão       │
+│ cursor_pull.rs   puxar o cursor com easing; cancelamento           │
+│ shortcuts.rs     Esc global, só durante a puxada                   │
 │ state.rs         estado compartilhado (config, layout, pausa)      │
 └───────────────▲───────────────────────────────┬───────────────────┘
         invoke  │                               │ eventos
@@ -112,6 +114,29 @@ Trocar por um .glb do Mixamo (marco 7) troca só `hero-model.ts` e a origem das 
 - **Clique só no balão**: o cursor em v = posição física do Tauri ÷ escala do monitor principal (nos dois sistemas). O balão registra seu retângulo; a thread `hit-test` liga e desliga `set_ignore_cursor_events` da janela.
 - Clique num balão de outro monitor: a janela envia `bubble-answer` para a pet-0, que decide. Cada balão tem uma `key`: resposta a um balão que já fechou é ignorada.
 
+## Teia e cursor real (marco 4)
+
+```
+ lembrete de água → acena 1,3 s → webPull(centro do "Sim")
+     │
+     ├─ pull_blocked_reason?  (opção desligada / sem Acessibilidade / digitou há < 1,5 s)
+     │      sim → modo "apontar": a teia vai até o botão e volta; o mouse não se mexe
+     │
+     └─ modo "puxar": teia lançada no cursor (0,28 s) → gruda → pull_cursor(alvo, 600–1200 ms)
+            Rust, thread "cursor-pull", passos de 8 ms:
+              lê o cursor → CancelDetector → move (easing cúbico) → … → evento cursor-pull
+            A ponta da teia segue o cursor real (cursor_position_v a cada quadro).
+            done / cancelled / error → a teia solta (0,22 s)
+```
+
+- **O app nunca clica.** Só move o ponteiro; a resposta continua sendo o seu clique.
+- **Cancelamento por movimento** (`CancelDetector`): compara onde o cursor está com onde o app o colocou. Para não confundir o atraso normal da leitura com movimento seu, compara com o mais próximo dos dois últimos pontos comandados. Soma o seu movimento numa janela de 150 ms: mais de 40 v contra a puxada, ou 60 v para o lado, cancela.
+- **Esc**: `tauri-plugin-global-shortcut` registra a tecla de `sistema.atalhoCancelar` só durante a puxada e libera logo depois. Registrar o Esc o tempo todo faria ele parar de funcionar nos outros apps.
+- **Mover**: macOS com `enigo` (gera eventos reais de movimento, por isso precisa de Acessibilidade; coordenadas em pontos = v). Windows com `SetCursorPos` em pixels físicos (v × escala do principal), porque o `enigo` 0.6 no Windows só acerta o monitor principal.
+- **"Digitando"**: macOS mede o tempo desde a última tecla (inclui Shift/Ctrl). No Windows não existe essa medida sem ler o teclado; a estimativa é: a última entrada foi bem depois do último movimento do mouse → foi teclado.
+- A teia é desenhada em SVG (`renderer/web-layer.ts`) em cada janela por onde passa; o controlador manda o quadro também para os monitores que a teia cruza.
+- Ainda não verifica tela cheia antes de puxar (detecção de tela cheia no marco 6).
+
 ## Configuração
 
 1. lê o JSON cru → 2. `migrate` (versões antigas → atual) → 3. desserializa com padrões nos campos ausentes → 4. `sanitize` corrige faixas (intervalos, horários `HH:MM`, textos sem caracteres de controle, caminho do modelo só dentro de `assets/`).
@@ -137,6 +162,12 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `set_quiet_until(ts)` | todas | "me deixa em paz" até `ts` (ou cancela) |
 | `set_hit_regions(rects)` | só `pet-*` | até 8 retângulos em v onde a janela aceita clique |
 | `open_config_dir` | só `settings` | abre a pasta da config no Finder/Explorer (caminho fixo do app) |
+| `cursor_position_v` | todas | posição do cursor em v |
+| `pull_blocked_reason` | todas | por que não dá para puxar agora (ou nada) |
+| `pull_cursor(target, durationMs)` | só `pet-0` | começa a puxada (assíncrono); valida alvo e duração (300–2000 ms) |
+| `cancel_pull` | todas | cancela a puxada |
+| `get_permissions` | todas | sistema e se há permissão de Acessibilidade |
+| `open_accessibility_settings` | só `settings` | abre os Ajustes do macOS na Acessibilidade (URL fixa) |
 
 | Evento | Carga | Quando |
 |---|---|---|
@@ -147,6 +178,8 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `pet-frame` | `PetFrame` | pet-0 → janela de outro monitor, só quando o corpo encosta nele |
 | `bubble-answer` | `{ key, button }` | janela de outro monitor → pet-0 |
 | `stats-changed` | `Stats` | copo registrado ou silêncio mudou |
+| `bubble-target` | `{ key, x, y }` | janela que desenha o balão → pet-0: centro do botão "Sim" (v) |
+| `cursor-pull` | `{ status, reason }` | fim da puxada: `done`, `cancelled` ou `error` |
 
 ## Segurança (estado no marco 1)
 

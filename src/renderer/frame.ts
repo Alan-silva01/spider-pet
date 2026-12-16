@@ -34,6 +34,17 @@ export interface PetFrame {
   anim: string;
   bubble: BubbleData | null;
   props: Props;
+  /** Fio de teia, da mão até a ponta (v). `null` sem teia. */
+  web: WebLine | null;
+}
+
+export interface WebLine {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  /** 0 = frouxa (ondula), 1 = esticada. */
+  tension: number;
+  /** Puxando: desenha fios secundários. */
+  pulling: boolean;
 }
 
 /**

@@ -275,3 +275,63 @@ export function stretchPose(t: number): Pose {
   p.joints.footR = [0.3, 0, 0.08];
   return p;
 }
+
+// ------------------------------------------------------------------ teia (marco 4)
+
+/**
+ * Para onde apontar o braço. `angle` é a rotação Z do braço no plano da tela
+ * (0 = para baixo, π/2 = para a direita, π = para cima, −π/2 = para a esquerda).
+ * `side` = qual braço: "L" (lado direito da tela) ou "R".
+ */
+export interface Aim {
+  angle: number;
+  side: "L" | "R";
+}
+
+/** Ângulo do braço para um alvo, a partir do vetor ombro→alvo na tela (y para baixo). */
+export function aimFor(dx: number, dyScreen: number): Aim {
+  const angle = Math.atan2(dx, dyScreen); // atan2(dx, −dyCima) com dyCima = −dyScreen
+  return { angle, side: dx >= 0 ? "L" : "R" };
+}
+
+/** Lançando a teia: braço esticado na direção do alvo, com um tranco no começo. */
+export function webShootPose(t: number, aim: Aim): Pose {
+  const p = idlePose(t);
+  const kick = Math.max(0, 1 - t / 0.15) * 0.25;
+  const s = aim.side === "L" ? 1 : -1;
+  const other = aim.side === "L" ? "R" : "L";
+  p.joints[`upperArm${aim.side}`] = [-0.15, 0, aim.angle + kick * s];
+  p.joints[`foreArm${aim.side}`] = [0, 0, 0];
+  p.joints[`hand${aim.side}`] = [0, 0, 0.2 * s];
+  p.joints[`upperArm${other}`] = [0.1, 0, -0.35 * s];
+  p.joints[`foreArm${other}`] = [-0.5, 0, 0];
+  p.joints.spine = [0, 0, -0.1 * s];
+  p.joints.neck = [0, 0, 0.05 * s];
+  return p;
+}
+
+/** Puxando: os dois braços na direção da teia, puxadas ritmadas, base firme e corpo para trás. */
+export function pullPose(t: number, aim: Aim): Pose {
+  const p = zeroPose();
+  const s = aim.side === "L" ? 1 : -1;
+  const other = aim.side === "L" ? "R" : "L";
+  const tug = 0.5 + 0.5 * Math.sin(t * 9);
+  p.offset[1] = -0.05;
+  p.joints.hips = [0, 0, 0.05 * s];
+  p.joints.spine = [-0.08, 0, 0.22 * s]; // inclina para longe do alvo
+  p.joints.chest = [0, 0, 0.05 * s];
+  p.joints.neck = [0, 0, -0.15 * s];
+  p.joints.head = [0, 0, -0.1 * s];
+  p.joints[`upperArm${aim.side}`] = [-0.2, 0, aim.angle - 0.15 * s * tug];
+  p.joints[`foreArm${aim.side}`] = [-0.3 - 0.5 * tug, 0, 0];
+  p.joints[`upperArm${other}`] = [-0.3, 0, aim.angle + 0.25 * s - 0.1 * s * (1 - tug)];
+  p.joints[`foreArm${other}`] = [-0.9 - 0.4 * (1 - tug), 0, 0];
+  // Base larga, joelhos dobrados.
+  p.joints.thighL = [-0.35, 0, 0.18];
+  p.joints.thighR = [-0.35, 0, -0.18];
+  p.joints.shinL = [0.65, 0, 0];
+  p.joints.shinR = [0.65, 0, 0];
+  p.joints.footL = [-0.3, 0, -0.15];
+  p.joints.footR = [-0.3, 0, 0.15];
+  return p;
+}

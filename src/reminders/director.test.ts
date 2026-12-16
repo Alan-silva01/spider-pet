@@ -8,6 +8,7 @@ vi.mock("../bridge", () => ({
     return Promise.reject(new Error("sem Rust no teste"));
   },
   saveSchedule: () => Promise.resolve(),
+  frontendLog: () => Promise.resolve(),
   getStats: () => Promise.reject(new Error("sem Rust no teste")),
 }));
 
@@ -31,6 +32,7 @@ function setup() {
     play: (s) => played.push(s),
     endInteraction: () => played.push([]),
     userIdleSeconds: () => 0,
+    webPull: () => Promise.resolve("skipped"),
   };
   const stats: Stats = { dias: {}, agenda: {}, diarios: {}, silencioAte: null };
   const d = new ReminderDirector(hooks, config, stats, () => new Date(now));

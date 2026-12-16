@@ -108,3 +108,31 @@ Dica: para não esperar 1 hora, ponha "Água → A cada" em **5 min** nas config
 | Data | Sistema | Monitores / escala | Itens que passaram | Observações |
 |---|---|---|---|---|
 | 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: app recarrega sem erros, `stats.json` criado; testes automáticos do agendador (14), do diretor (8) e do Rust (stats, áreas clicáveis) passam | itens 1 a 18 pendentes de teste visual pelo usuário. Ponto de atenção: confirmar no item 2 que o clique no botão funciona numa janela que não recebe foco (macOS) |
+
+## Marco 4: teia e cursor real
+
+Preparação: ponha "Água → A cada" em 5 min. Para ver a puxada de verdade no macOS, libere a **Acessibilidade** (Configurações → Permissões → Abrir Ajustes). Em modo de desenvolvimento, quem precisa da permissão é o **app do terminal** que rodou `npm run tauri dev`. Depois de liberar, feche e abra o Spider-Pet.
+
+1. [ ] **Primeira vez no macOS**: as configurações abrem sozinhas com "Bem-vindo" e a explicação das permissões. "Entendi" esconde e não aparece mais.
+2. [ ] O status da Acessibilidade aparece como "liberada" ou "não liberada" e muda sozinho (em até 3 s) depois de mexer nos Ajustes.
+3. [ ] **Sem permissão** (ou com "Deixar a teia puxar" desligado): no lembrete de água, ele acena, lança a teia **até perto do botão Sim**, segura um instante e solta. O mouse **não** se mexe.
+4. [ ] **Com permissão**: com o mouse longe do balão, no lembrete ele acena, lança a teia **no seu cursor**, a teia gruda e o ponteiro é **puxado suavemente** (começa devagar, acelera e freia) até o centro do **Sim**. A teia acompanha o ponteiro e mostra fios extras enquanto puxa.
+5. [ ] Ao chegar, **nada é clicado**. O botão fica com o mouse em cima, esperando o seu clique.
+6. [ ] **Cancelar mexendo o mouse**: durante a puxada, puxe o mouse com vontade para o lado contrário. A puxada para na hora e a teia solta.
+7. [ ] **Cancelar com Esc**: durante a puxada, aperte Esc. Ela para.
+8. [ ] **O Esc continua funcionando nos outros apps** fora da puxada (ex.: fechar um diálogo no navegador).
+9. [ ] **Digitando**: deixe o lembrete chegar enquanto você digita sem parar. A teia só aponta; o mouse não se mexe.
+10. [ ] Clicar **Sim** com a teia ainda puxando: a teia solta e ele bebe a água.
+11. [ ] Se o cursor já estiver em cima do Sim, ele não lança a teia.
+12. [ ] Tremidinha normal da mão durante a puxada **não** cancela.
+
+### Com 2 monitores
+
+13. [ ] Personagem num monitor e cursor no outro: a teia atravessa a fronteira (aparece nos dois) e a puxada leva o cursor de um monitor para o outro sem pular.
+14. [ ] (Windows) Escalas diferentes: o cursor para exatamente no centro do Sim nos dois monitores.
+
+### Resultado registrado (marco 4)
+
+| Data | Sistema | Monitores / escala | Itens que passaram | Observações |
+|---|---|---|---|---|
+| 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: app recarrega sem erros; log mostra Acessibilidade = "não" (então o modo esperado é "apontar"); testes automáticos do detector de cancelamento (com atraso de leitura, tremor, puxar para trás e para o lado), do easing e das fases da teia passam | itens 1 a 14 pendentes de teste pelo usuário; a puxada real só funciona depois de liberar a Acessibilidade |

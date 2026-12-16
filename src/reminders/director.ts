@@ -8,9 +8,12 @@
 //      (bebe e comemora, fica triste, alonga...);
 //   4. sem resposta em 3 min → "ignorado", soneca e o balão some.
 //
+// Água (marco 4): depois do aceno, ele lança a teia no seu cursor e puxa o ponteiro
+// até o botão "Sim" (se permitido). Quem clica é você.
+//
 // O app NUNCA clica sozinho: só o seu clique confirma.
 
-import { getStats, recordWater, saveSchedule } from "../bridge";
+import { frontendLog, getStats, type PointV, recordWater, saveSchedule } from "../bridge";
 import type { Config, Stats, WaterAnswer } from "../config/types";
 import type { AnimState } from "../character/animator";
 import type { BubbleButton, BubbleData } from "../renderer/frame";
@@ -42,7 +45,12 @@ export interface PetHooks {
   endInteraction(): void;
   /** Segundos sem mouse/teclado (última leitura). */
   userIdleSeconds(): number;
+  /** Teia no cursor → puxa até o alvo (ou só aponta). */
+  webPull(target: PointV): Promise<string>;
 }
+
+/** Tempo do aceno antes de lançar a teia (ms). */
+export const WAVE_BEFORE_WEB_MS = 1300;
 
 type ButtonId = "sim" | "depois" | "ok" | "feito" | "bora";
 
@@ -77,6 +85,8 @@ export class ReminderDirector {
   private active: Active | null = null;
   private seq = 0;
   private today: string;
+  /** Centro do botão "Sim" do balão aberto (v), informado pela janela que o desenha. */
+  private pullTarget: { key: string; p: PointV } | null = null;
 
   constructor(
     private readonly pet: PetHooks,
@@ -158,6 +168,11 @@ export class ReminderDirector {
     return { key, text: this.text(id), buttons: BUTTONS[id] };
   }
 
+  /** A janela que desenha o balão informa onde ficou o botão "Sim". */
+  setPullTarget(key: string, p: PointV): void {
+    this.pullTarget = { key, p };
+  }
+
   /** Clique num botão do balão (`key` evita responder a um balão que já fechou). */
   answer(key: string, button: string): void {
     const a = this.active;
@@ -205,10 +220,27 @@ export class ReminderDirector {
     const t = this.clock().getTime();
     markShown(this.sched, id, t);
     this.persistSchedule();
-    this.active = { id, key: `${id}-${++this.seq}`, shownAt: t };
+    const key = `${id}-${++this.seq}`;
+    this.active = { id, key, shownAt: t };
     this.pet.beginInteraction();
-    // Acena para chamar a atenção e fica olhando para você até a resposta.
-    this.pet.play([{ anim: "wave", seconds: 2.4 }, { anim: "idle", seconds: ANSWER_TIMEOUT_MS / 1000 }]);
+    if (id === "agua") {
+      // Acena e depois lança a teia no cursor (marco 4).
+      this.pet.play([{ anim: "wave", seconds: WAVE_BEFORE_WEB_MS / 1000 }]);
+      setTimeout(() => void this.startWeb(key), WAVE_BEFORE_WEB_MS);
+    } else {
+      // Acena para chamar a atenção e fica olhando para você até a resposta.
+      this.pet.play([{ anim: "wave", seconds: 2.4 }, { anim: "idle", seconds: ANSWER_TIMEOUT_MS / 1000 }]);
+    }
+  }
+
+  /** Espera a posição do botão "Sim" (até 2 s) e lança a teia. */
+  private async startWeb(key: string): Promise<void> {
+    for (let i = 0; i < 20 && this.active?.key === key && this.pullTarget?.key !== key; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (this.active?.key !== key || this.pullTarget?.key !== key) return;
+    const outcome = await this.pet.webPull(this.pullTarget.p);
+    void frontendLog("info", `teia: ${outcome}`);
   }
 
   private timeout(): void {

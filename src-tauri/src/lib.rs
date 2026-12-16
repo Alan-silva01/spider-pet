@@ -7,12 +7,15 @@
 //! - `tray`: bandeja do sistema;
 //! - `idle`: tempo ocioso do usuário (marco 2: ele dorme quando você para);
 //! - `stats`: contador de copos e agenda dos lembretes (marco 3);
-//! - `cursor`: áreas clicáveis do balão (marco 3) e, no marco 4, mover o cursor.
+//! - `cursor`: posição do cursor e áreas clicáveis do balão (marco 3);
+//! - `cursor_pull` + `shortcuts`: a teia puxa o cursor até o "Sim" (marco 4).
 
 mod config;
 mod cursor;
+mod cursor_pull;
 mod idle;
 mod monitors;
+mod shortcuts;
 mod state;
 mod stats;
 mod tray;
@@ -172,6 +175,66 @@ fn set_hit_regions(window: WebviewWindow, regions: State<'_, cursor::HitRegions>
     Ok(())
 }
 
+/// Posição atual do cursor em v (para a teia seguir o ponteiro).
+#[tauri::command]
+fn cursor_position_v(app: AppHandle) -> Option<cursor_pull::PointV> {
+    cursor::cursor_v(&app).map(|(x, y)| cursor_pull::PointV { x, y })
+}
+
+/// Pode puxar o cursor agora? `None` = pode; senão, o motivo (o frontend mostra a teia só até perto do botão).
+#[tauri::command]
+fn pull_blocked_reason(app: AppHandle) -> Option<String> {
+    cursor_pull::blocked_reason(&app)
+}
+
+/// Puxa o cursor real até `target` (v). NUNCA clica. Resultado pelo evento `cursor-pull`.
+/// Assíncrono: registrar o atalho de cancelar precisa da thread principal livre.
+#[tauri::command]
+async fn pull_cursor(window: WebviewWindow, app: AppHandle, target: cursor_pull::PointV, duration_ms: u32) -> Result<(), String> {
+    if !is_main_pet(&window) {
+        return Err("operação não permitida nesta janela".into());
+    }
+    cursor_pull::start_pull(app, target, duration_ms)
+}
+
+#[tauri::command]
+fn cancel_pull(state: State<'_, cursor_pull::PullState>) {
+    state.cancel();
+}
+
+/// Permissões do sistema (macOS): Acessibilidade agora; Gravação de Tela no marco 6.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Permissions {
+    platform: &'static str,
+    accessibility: bool,
+}
+
+#[tauri::command]
+fn get_permissions() -> Permissions {
+    Permissions { platform: std::env::consts::OS, accessibility: cursor_pull::has_accessibility() }
+}
+
+/// Abre os Ajustes do Sistema na página de Acessibilidade (macOS). URL fixa, nunca vinda do frontend.
+#[tauri::command]
+fn open_accessibility_settings(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != tray::SETTINGS_LABEL {
+        return Err("operação não permitida nesta janela".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
 /// Abre a pasta da configuração no Finder/Explorer. Caminho fixo do próprio app, nunca vindo do frontend.
 #[tauri::command]
 fn open_config_dir(window: WebviewWindow, state: State<'_, AppState>) -> Result<(), String> {
@@ -202,6 +265,7 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("spider_pet_lib=info")).init();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
             take_startup_warning,
@@ -216,7 +280,13 @@ pub fn run() {
             save_schedule,
             set_quiet_until,
             set_hit_regions,
-            open_config_dir
+            open_config_dir,
+            cursor_position_v,
+            pull_blocked_reason,
+            pull_cursor,
+            cancel_pull,
+            get_permissions,
+            open_accessibility_settings
         ])
         .setup(|app| {
             // macOS: app de bandeja, sem ícone no Dock e sem roubar o menu do app ativo.
@@ -229,13 +299,21 @@ pub fn run() {
                 log::warn!("{w}");
             }
             log::info!("config em {}", config_dir.display());
+            log::info!("permissão de Acessibilidade (mover o cursor): {}", if cursor_pull::has_accessibility() { "sim" } else { "não" });
             let stats = stats::load(&config_dir);
             app.manage(AppState::new(loaded.config, config_dir, loaded.warning, stats));
             app.manage(cursor::HitRegions::default());
+            app.manage(cursor::CursorTracker::default());
+            app.manage(cursor_pull::PullState::default());
 
             let handle = app.handle().clone();
             tray::setup_tray(&handle)?;
             windows_manager::rebuild_pet_windows(&handle);
+            // Primeira vez no macOS: abre as configurações com a explicação das permissões.
+            let first_run = !app.state::<AppState>().config.lock().unwrap().sistema.onboarding_feito;
+            if first_run && cfg!(target_os = "macos") {
+                tray::open_settings(&handle);
+            }
             windows_manager::spawn_monitor_watcher(handle.clone());
             cursor::spawn_hit_test(handle);
             Ok(())

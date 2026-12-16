@@ -51,3 +51,12 @@ fieldset.days input { margin: 0; }
 .today .big { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
 .row.wrap { flex-wrap: wrap; }
 .later { opacity: 0.8; }
+.welcome { border-color: var(--accent); }
+.welcome p { margin: 0 0 8px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.perm { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.perm + .perm { margin-top: 12px; }
+.perm p { margin: 4px 0 0; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+.pill.ok { color: #15803d; border-color: #86efac; }
+.pill.no { color: #b45309; border-color: #fcd34d; }

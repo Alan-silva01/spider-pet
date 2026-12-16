@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Animator } from "./animator";
 import { Behavior, type ActionKind } from "./behavior";
-import { blendPoses, idlePose, JOINTS, locomotionPose, sleepPose } from "./pose";
+import { aimFor, blendPoses, idlePose, JOINTS, locomotionPose, sleepPose } from "./pose";
 
 /** Gerador pseudoaleatório determinístico (mulberry32) para os testes. */
 function seeded(seed: number) {
@@ -87,5 +87,16 @@ describe("comportamento", () => {
       // A primeira ação com movimento depois do bloqueio vai para a esquerda.
       expect(a.dir).toBe(-1);
     }
+  });
+});
+
+describe("mira da teia", () => {
+  it("aponta o braço para o lado certo", () => {
+    expect(aimFor(1, 0).angle).toBeCloseTo(Math.PI / 2); // direita
+    expect(aimFor(1, 0).side).toBe("L");
+    expect(Math.abs(aimFor(0, -1).angle)).toBeCloseTo(Math.PI); // para cima (y da tela para baixo)
+    expect(aimFor(-1, 0).angle).toBeCloseTo(-Math.PI / 2); // esquerda
+    expect(aimFor(-1, 0).side).toBe("R");
+    expect(aimFor(0, 1).angle).toBeCloseTo(0); // para baixo
   });
 });

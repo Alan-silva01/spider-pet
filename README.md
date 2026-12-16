@@ -4,7 +4,7 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 3 (lembretes).** O Teia (modelo provisório) passeia pela tela, atravessa monitores e lembra você de beber água ("Bebeu água, {nome}?" com Sim/Depois), almoçar e fazer pausas. A teia que puxa o cursor chega no Marco 4. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 4 (teia e cursor).** O Teia (modelo provisório) passeia pela tela, atravessa monitores e lembra você de beber água, almoçar e fazer pausas. No lembrete de água, ele lança a teia no seu cursor e puxa o ponteiro até o botão **Sim** (quem clica é você). O balanço entre telas chega no Marco 5. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -44,6 +44,18 @@ npm run typecheck                      # checagem de tipos do TypeScript
 
 O roteiro de teste manual de cada marco está em [`docs/TESTES_MANUAIS.md`](docs/TESTES_MANUAIS.md).
 
+## Permissões
+
+| Sistema | Permissão | Para quê | Sem ela |
+|---|---|---|---|
+| macOS | Acessibilidade | a teia mover o seu cursor até o "Sim" | a teia só aponta para o botão |
+| macOS | Gravação de Tela (marco 6) | saber a posição das janelas abertas (nenhuma imagem é capturada) | ele só usa o chão e as bordas dos monitores |
+| Windows | nenhuma | — | janelas de apps abertos como administrador podem não aceitar o cursor movido pelo app |
+
+Na primeira vez no macOS, as configurações abrem sozinhas com essa explicação. Em modo de desenvolvimento, o macOS dá a permissão ao **app do terminal** que rodou `npm run tauri dev` (Terminal, iTerm, VS Code...). Depois de liberar, feche e abra o Spider-Pet de novo.
+
+A puxada é cancelada se você mexer o mouse contra ela ou apertar **Esc** (configurável). O Esc só fica reservado durante a puxada (cerca de 1 s), para não atrapalhar outros apps.
+
 ## Onde fica a configuração
 
 | Sistema | Caminho |
@@ -74,7 +86,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 | 1 | Esqueleto: janelas por monitor, bandeja, config | **pronto** |
 | 2 | Personagem em cena (modelo, idle/walk/sleep, troca de monitor) | **pronto** (modelo provisório) |
 | 3 | Lembrete de água e configurações completas | **pronto** |
-| 4 | Teia e cursor real | a fazer |
+| 4 | Teia e cursor real | **pronto** |
 | 5 | Balanço e física entre telas | a fazer |
 | 6 | Colisão com janelas abertas | a fazer |
 | 7 | Acabamento e desempenho | a fazer |

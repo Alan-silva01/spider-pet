@@ -11,7 +11,10 @@
 // Como existe uma única simulação, o personagem tem uma única posição no espaço
 // virtual e as janelas nunca discordam sobre onde ele está.
 
-import { emitFrameTo, setSleepingLabel, userIdleSeconds } from "../bridge";
+import {
+  cancelPull, cursorPositionV, emitFrameTo, frontendLog, pullBlockedReason, pullCursor, type PointV, type PullResult,
+  setSleepingLabel, userIdleSeconds,
+} from "../bridge";
 import { rectsIntersect } from "../config/coords";
 import type { Config, Layout } from "../config/types";
 import { type Body, type BodyParams, defaultParams, Simulation, stepBody } from "../physics/body";
@@ -20,6 +23,8 @@ import { BOX, BOX_H, BOX_W, type PetFrame } from "../renderer/frame";
 import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/director";
 import { Animator } from "./animator";
 import { Behavior } from "./behavior";
+import type { Aim } from "./pose";
+import { WebAction, type WebOutcome } from "./web";
 
 const BASE_HEIGHT_V = 160;
 const IDLE_CHECK_MS = 5000;
@@ -54,6 +59,9 @@ export class PetController implements PetHooks {
   private script: ScriptStep[] = [];
   private scriptTime = 0;
   private lastIdle = 0;
+  private web: WebAction | null = null;
+  private webDone: ((o: WebOutcome) => void) | null = null;
+  private cursorInFlight = false;
 
   constructor(
     layout: Layout,
@@ -113,6 +121,11 @@ export class PetController implements PetHooks {
   }
 
   play(steps: ScriptStep[]): void {
+    // Uma reação nova interrompe a teia (ex.: você clicou "Sim" no meio da puxada).
+    if (this.web && this.web.phase !== "release" && this.web.phase !== "over") {
+      if (this.web.mode === "pull" && this.web.phase === "hold") void cancelPull().catch(() => {});
+      this.web.abort();
+    }
     this.interacting = true;
     this.script = [...steps];
     this.scriptTime = 0;
@@ -128,6 +141,67 @@ export class PetController implements PetHooks {
 
   userIdleSeconds(): number {
     return this.lastIdle;
+  }
+
+  /**
+   * Lança a teia no cursor e puxa o ponteiro até `target` (o botão "Sim").
+   * Se não puder puxar, a teia só aponta para perto do botão. Nunca clica.
+   */
+  async webPull(target: PointV): Promise<WebOutcome | "skipped"> {
+    if (this.web || !this.body.grounded) return "skipped";
+    const [cursor, blocked] = await Promise.all([
+      cursorPositionV().catch(() => null),
+      pullBlockedReason().catch((e) => String(e)),
+    ]);
+    // O cursor já está no botão: nada a fazer.
+    if (cursor && Math.hypot(cursor.x - target.x, cursor.y - target.y) < 30) return "skipped";
+    const mode = cursor && !blocked ? "pull" : "point";
+    if (blocked) void frontendLog("info", `teia só aponta: ${blocked}`);
+    this.web = new WebAction(mode, target, cursor ?? target);
+    this.anim.request("web_shoot", true);
+    this.wakeLoop();
+    return new Promise((resolve) => (this.webDone = resolve));
+  }
+
+  /** Resultado da puxada (evento `cursor-pull` do Rust). */
+  onPullResult(r: PullResult): void {
+    this.web?.pullFinished(r.status);
+  }
+
+  /** Atualiza a teia a cada quadro; devolve a mira do braço. */
+  private updateWeb(dt: number): { aim?: Aim; line: PetFrame["web"] } {
+    const w = this.web;
+    if (!w) return { line: null };
+    // Lê o cursor real sem travar o quadro (uma leitura por vez).
+    if (w.mode === "pull" && w.phase !== "release" && !this.cursorInFlight) {
+      this.cursorInFlight = true;
+      void cursorPositionV()
+        .then((p) => {
+          if (p && this.web === w) w.cursor = p;
+        })
+        .catch(() => {})
+        .finally(() => (this.cursorInFlight = false));
+    }
+    w.update(dt);
+    if (w.wantsPullStart) {
+      w.wantsPullStart = false;
+      const dist = Math.hypot(w.cursor.x - w.target.x, w.cursor.y - w.target.y);
+      const ms = Math.round(Math.min(1200, Math.max(600, 500 + dist * 0.6)));
+      pullCursor(w.target, ms).catch((e) => {
+        void frontendLog("info", `puxada recusada: ${String(e)}`);
+        if (this.web === w) w.fallbackToPoint();
+      });
+    }
+    this.anim.request(w.anim, w.anim !== "idle");
+    const g = w.geometry(this.body.x, this.body.y, this.heightV);
+    if (w.phase === "over") {
+      const outcome = w.outcome ?? "done";
+      this.web = null;
+      this.webDone?.(outcome);
+      this.webDone = null;
+      return { line: null };
+    }
+    return { aim: g.aim, line: g.line };
   }
 
   /** Avança a sequência de animações da reação. */
@@ -223,10 +297,12 @@ export class PetController implements PetHooks {
     this.sim.advance(dt, (fdt) => this.step(fdt));
     if (this.sleeping) this.sleepTime += dt;
     this.advanceScript(Math.min(dt, 0.25));
+    const web = this.updateWeb(Math.min(dt, 0.25));
 
     const pose = this.anim.update(Math.min(dt, 0.25), {
       speedH: Math.abs(this.body.vx) / this.heightV,
       landImpact: this.landImpact,
+      aim: web.aim,
     });
     this.updateFacing(dt);
 
@@ -243,6 +319,7 @@ export class PetController implements PetHooks {
       anim: this.anim.state,
       bubble: this.director?.bubble() ?? null,
       props: { cup: this.script[0]?.cup === true },
+      web: web.line,
     };
     this.dispatch(frame);
 
@@ -255,7 +332,15 @@ export class PetController implements PetHooks {
   private dispatch(frame: PetFrame): void {
     this.drawLocal(frame);
     const h = frame.heightV;
-    const box = { x: frame.x + BOX.left * h, y: frame.y - BOX.top * h, width: BOX_W * h, height: BOX_H * h };
+    let box = { x: frame.x + BOX.left * h, y: frame.y - BOX.top * h, width: BOX_W * h, height: BOX_H * h };
+    if (frame.web) {
+      // A teia pode passar por outro monitor: ele também precisa receber o quadro.
+      const l = Math.min(box.x, frame.web.to.x);
+      const t = Math.min(box.y, frame.web.to.y);
+      const r = Math.max(box.x + box.width, frame.web.to.x);
+      const b = Math.max(box.y + box.height, frame.web.to.y);
+      box = { x: l, y: t, width: r - l, height: b - t };
+    }
     for (const m of this.world.layout.monitors) {
       if (m.id === 0) continue;
       const hit = rectsIntersect(box, m.bounds);
@@ -294,6 +379,8 @@ export class PetController implements PetHooks {
       if (b.vy > this.heightV * 0.5) this.anim.request("fall");
     } else if (this.sleeping) {
       this.anim.request("sleep");
+    } else if (this.web) {
+      // A teia controla a animação (updateWeb).
     } else if (this.script[0]) {
       this.anim.request(this.script[0].anim);
     } else if (Math.abs(b.vx) > this.heightV * 0.05) {

@@ -14,6 +14,38 @@
 
       <div id="warning" class="warning" hidden></div>
 
+      <section id="welcome" class="welcome" hidden>
+        <h2>Bem-vindo ao Spider-Pet</h2>
+        <p>O Teia vai morar na sua tela e lembrar você de beber água, almoçar e fazer pausas.</p>
+        <p>No macOS, duas permissões deixam ele fazer tudo. As duas são opcionais: sem elas, ele continua funcionando, só faz menos coisas.</p>
+        <button id="welcome-ok" type="button" class="primary">Entendi</button>
+      </section>
+
+      <section id="perms">
+        <h2>Permissões</h2>
+        <div id="perms-mac" hidden>
+          <div class="perm">
+            <div>
+              <strong>Acessibilidade</strong> <span id="perm-ax" class="pill">…</span>
+              <p class="muted small">Serve para a teia <b>mover o seu cursor</b> até o botão "Sim". Ele nunca clica nem digita por você.
+                Sem ela, a teia só aponta para o botão.</p>
+            </div>
+            <button id="perm-ax-open" type="button">Abrir Ajustes</button>
+          </div>
+          <div class="perm">
+            <div>
+              <strong>Gravação de Tela</strong> <span class="pill">ainda não usada</span>
+              <p class="muted small">No marco 6, serve só para saber <b>onde estão as janelas abertas</b> (posição e tamanho), para ele esbarrar nelas.
+                Nenhuma imagem da tela é capturada nem enviada. Sem ela, ele só usa o chão e as bordas dos monitores.</p>
+            </div>
+          </div>
+          <p class="muted small">Rodando em modo de desenvolvimento (<code>npm run tauri dev</code>), o macOS pede a permissão para o app do terminal (Terminal, iTerm, VS Code...), não para o Spider-Pet. Depois de liberar, feche e abra o app de novo.</p>
+        </div>
+        <div id="perms-win" hidden>
+          <p class="muted small">No Windows não há permissão para pedir. Janelas abertas como administrador podem não aceitar o cursor movido pelo app, e o instalador não assinado pode mostrar o aviso do SmartScreen ("Mais informações → Executar assim mesmo").</p>
+        </div>
+      </section>
+
       <section class="today">
         <h2>Hoje</h2>
         <p id="today-text" class="big">—</p>
@@ -52,7 +84,9 @@
         <fieldset class="days" data-days="agua.dias"><legend>Dias</legend></fieldset>
         <label>Mensagem <input data-path="agua.mensagem" type="text" maxlength="120" /></label>
         <p class="muted small">Variáveis: {nome}, {copos}, {meta}, {hora}.</p>
-        <label class="check"><input data-path="agua.puxarCursor" type="checkbox" /> Deixar a teia puxar o meu cursor até o botão "Sim" (ele nunca clica por você; chega no marco 4)</label>
+        <label class="check"><input data-path="agua.puxarCursor" type="checkbox" /> Deixar a teia puxar o meu cursor até o botão "Sim". Ele nunca clica por você. Mexer o mouse ou apertar a tecla abaixo cancela.</label>
+        <label>Tecla para cancelar a puxada <input data-path="sistema.atalhoCancelar" type="text" maxlength="40" /></label>
+        <p class="muted small">Ex.: <code>Escape</code>, <code>Shift+Escape</code>. Ela só fica reservada durante a puxada (cerca de 1 segundo).</p>
       </section>
 
       <section>
@@ -111,7 +145,7 @@
 
       <section class="later">
         <h2>Em breve</h2>
-        <p class="muted small">Iniciar com o sistema e atalho global (marcos 4 e 9). IA opcional, que já vem desligada (marco 8).</p>
+        <p class="muted small">Iniciar com o sistema (marco 9). IA opcional, que já vem desligada (marco 8).</p>
       </section>
 
       <section>

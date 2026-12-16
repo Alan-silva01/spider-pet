@@ -117,6 +117,8 @@ pub struct Desempenho {
 pub struct Sistema {
     pub iniciar_com_sistema: bool,
     pub atalho_cancelar: String,
+    /// A tela de boas-vindas (permissões do macOS) já foi vista.
+    pub onboarding_feito: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -213,7 +215,7 @@ impl Default for Desempenho {
 
 impl Default for Sistema {
     fn default() -> Self {
-        Self { iniciar_com_sistema: false, atalho_cancelar: "Escape".into() }
+        Self { iniciar_com_sistema: false, atalho_cancelar: "Escape".into(), onboarding_feito: false }
     }
 }
 

@@ -9,13 +9,13 @@
 //! Posição do cursor em v: o Tauri devolve pixels físicos calculados com a escala do
 //! monitor PRINCIPAL (macOS: pontos × escala do principal; Windows: pixels físicos da
 //! área de trabalho). Nos dois casos, dividir pela escala do principal dá v
-//! (ver monitors.rs). Mover o cursor (puxar com a teia) chega no marco 4.
+//! (ver monitors.rs). Mover o cursor (puxar com a teia) fica em cursor_pull.rs.
 
 use crate::monitors::RectV;
 use crate::state::AppState;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 const POLL_ACTIVE: Duration = Duration::from_millis(33);
@@ -40,6 +40,32 @@ impl HitRegions {
 
     fn snapshot(&self) -> HashMap<String, Vec<RectV>> {
         self.regions.lock().unwrap().clone()
+    }
+}
+
+/// Lembra quando o cursor se mexeu pela última vez (usado no Windows para separar
+/// "usou o teclado" de "mexeu o mouse"; ver cursor_pull::seconds_since_key).
+pub struct CursorTracker {
+    last: Mutex<(Option<(f64, f64)>, Instant)>,
+}
+
+impl Default for CursorTracker {
+    fn default() -> Self {
+        Self { last: Mutex::new((None, Instant::now())) }
+    }
+}
+
+impl CursorTracker {
+    pub fn update(&self, p: (f64, f64)) {
+        let mut last = self.last.lock().unwrap();
+        if last.0.map_or(true, |q| (q.0 - p.0).abs() > 0.5 || (q.1 - p.1).abs() > 0.5) {
+            *last = (Some(p), Instant::now());
+        }
+    }
+
+    #[allow(dead_code)] // usado só no Windows
+    pub fn seconds_since_move(&self) -> f64 {
+        self.last.lock().unwrap().1.elapsed().as_secs_f64()
     }
 }
 
@@ -93,6 +119,7 @@ pub fn spawn_hit_test(app: AppHandle) {
                 }
 
                 if let Some((cx, cy)) = cursor_v(&app) {
+                    app.state::<CursorTracker>().update((cx, cy));
                     for (label, rects) in &regions {
                         let inside = rects.iter().any(|r| cx >= r.x && cx <= r.right() && cy >= r.y && cy <= r.bottom());
                         if accepting.get(label).copied().unwrap_or(false) != inside {

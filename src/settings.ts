@@ -4,8 +4,8 @@
 
 import "./ui/settings.css";
 import {
-  configDirPath, getBootstrap, getStats, onConfigChanged, onStatsChanged, openConfigDir, resetConfig, saveConfig,
-  setQuietUntil, takeStartupWarning,
+  configDirPath, getBootstrap, getPermissions, getStats, onConfigChanged, onStatsChanged, openAccessibilitySettings,
+  openConfigDir, resetConfig, saveConfig, setQuietUntil, takeStartupWarning,
 } from "./bridge";
 import type { Config, Stats } from "./config/types";
 import { dayKey } from "./reminders/scheduler";
@@ -120,6 +120,19 @@ function showToday(s: Stats): void {
   }
 }
 
+// ---------------------------------------------------------------- permissões
+
+async function showPermissions(): Promise<void> {
+  const p = await getPermissions();
+  $<HTMLDivElement>("perms-mac").hidden = p.platform !== "macos";
+  $<HTMLDivElement>("perms-win").hidden = p.platform !== "windows";
+  if (p.platform !== "macos") return;
+  const pill = $<HTMLSpanElement>("perm-ax");
+  pill.textContent = p.accessibility ? "liberada" : "não liberada";
+  pill.className = `pill ${p.accessibility ? "ok" : "no"}`;
+  $<HTMLButtonElement>("perm-ax-open").hidden = p.accessibility;
+}
+
 // ---------------------------------------------------------------- início
 
 async function start(): Promise<void> {
@@ -160,6 +173,17 @@ async function start(): Promise<void> {
     const on = (e.currentTarget as HTMLButtonElement).dataset.on === "1";
     showToday(await setQuietUntil(on ? null : Date.now() + 60 * 60_000));
   });
+
+  // Boas-vindas: só na primeira vez.
+  $<HTMLElement>("welcome").hidden = boot.config.sistema.onboardingFeito;
+  $<HTMLButtonElement>("welcome-ok").addEventListener("click", async () => {
+    fill(await saveConfig({ ...current, sistema: { ...current.sistema, onboardingFeito: true } }));
+    $<HTMLElement>("welcome").hidden = true;
+  });
+  $<HTMLButtonElement>("perm-ax-open").addEventListener("click", () => void openAccessibilitySettings());
+  await showPermissions();
+  // A pessoa pode liberar nos Ajustes com esta janela aberta: confere de vez em quando.
+  window.setInterval(() => void showPermissions().catch(() => {}), 3000);
 
   showToday(await getStats(dayKey(new Date())));
   await onStatsChanged(showToday);

@@ -38,6 +38,30 @@ export interface BubbleAnswer {
 export const sendBubbleAnswer = (a: BubbleAnswer) => emitTo("pet-0", "bubble-answer", a);
 export const onBubbleAnswer = (fn: (a: BubbleAnswer) => void): Promise<UnlistenFn> =>
   listen<BubbleAnswer>("bubble-answer", (e) => fn(e.payload));
+// ---- cursor e teia (marco 4)
+export interface PointV {
+  x: number;
+  y: number;
+}
+export interface PullResult {
+  status: "done" | "cancelled" | "error";
+  reason: string;
+}
+export const cursorPositionV = () => invoke<PointV | null>("cursor_position_v");
+export const pullBlockedReason = () => invoke<string | null>("pull_blocked_reason");
+export const pullCursor = (target: PointV, durationMs: number) => invoke<void>("pull_cursor", { target, durationMs });
+export const cancelPull = () => invoke<void>("cancel_pull");
+export const onCursorPull = (fn: (r: PullResult) => void): Promise<UnlistenFn> =>
+  listen<PullResult>("cursor-pull", (e) => fn(e.payload));
+export const sendBubbleTarget = (t: { key: string; x: number; y: number }) => emitTo("pet-0", "bubble-target", t);
+export const onBubbleTarget = (fn: (t: { key: string; x: number; y: number }) => void): Promise<UnlistenFn> =>
+  listen<{ key: string; x: number; y: number }>("bubble-target", (e) => fn(e.payload));
+export interface Permissions {
+  platform: string;
+  accessibility: boolean;
+}
+export const getPermissions = () => invoke<Permissions>("get_permissions");
+export const openAccessibilitySettings = () => invoke<void>("open_accessibility_settings");
 export const userIdleSeconds = () => invoke<number>("user_idle_seconds");
 export const setSleepingLabel = (sleeping: boolean) => invoke<void>("set_sleeping_label", { sleeping });
 

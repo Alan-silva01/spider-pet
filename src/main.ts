@@ -8,13 +8,14 @@
 
 import "./ui/pet.css";
 import {
-  forwardErrors, frontendLog, getBootstrap, getStats, onBubbleAnswer, onConfigChanged, onFrame, onLayoutChanged, onPaused,
-  onStatsChanged, onTrayAction, sendBubbleAnswer,
+  forwardErrors, frontendLog, getBootstrap, getStats, onBubbleAnswer, onBubbleTarget, onConfigChanged, onCursorPull, onFrame,
+  onLayoutChanged, onPaused, onStatsChanged, onTrayAction, sendBubbleAnswer, sendBubbleTarget,
 } from "./bridge";
 import { PetController } from "./character/controller";
 import { ReminderDirector } from "./reminders/director";
 import { dayKey } from "./reminders/scheduler";
 import { BubbleView } from "./ui/bubble";
+import { WebLayer } from "./renderer/web-layer";
 import type { Config, Layout, MonitorV } from "./config/types";
 import type { PetFrame } from "./renderer/frame";
 import { PetRenderer } from "./renderer/pet-renderer";
@@ -53,10 +54,18 @@ async function start(): Promise<void> {
   const isMain = state.monitorId === 0;
   let director: ReminderDirector | null = null;
   // Clique num botão do balão: na principal vai direto; nas outras, vira evento para a principal.
-  const bubble = new BubbleView(stage, (key, button) => {
-    if (isMain) director?.answer(key, button);
-    else void sendBubbleAnswer({ key, button });
-  });
+  const bubble = new BubbleView(
+    stage,
+    (key, button) => {
+      if (isMain) director?.answer(key, button);
+      else void sendBubbleAnswer({ key, button });
+    },
+    (key, p) => {
+      if (isMain) director?.setPullTarget(key, p);
+      else void sendBubbleTarget({ key, ...p });
+    },
+  );
+  const webLayer = new WebLayer(stage);
 
   // FPS real de quadros recebidos (só para a depuração).
   let frames = 0;
@@ -66,7 +75,10 @@ async function start(): Promise<void> {
   const onPetFrame = (f: PetFrame) => {
     renderer.draw(f);
     const m = monitor();
-    if (m) bubble.update(f, m);
+    if (m) {
+      webLayer.draw(f, m);
+      bubble.update(f, m);
+    }
     if (firstDraw) {
       firstDraw = false;
       void frontendLog("info", `primeiro quadro recebido (estado ${f.anim})`);
@@ -96,6 +108,11 @@ async function start(): Promise<void> {
     director = new ReminderDirector(controller, state.config, stats);
     controller.setDirector(director);
     await onBubbleAnswer((a) => director?.answer(a.key, a.button));
+    await onBubbleTarget((t) => director?.setPullTarget(t.key, { x: t.x, y: t.y }));
+    await onCursorPull((r) => {
+      void frontendLog("info", `puxada: ${r.status}${r.reason ? ` (${r.reason})` : ""}`);
+      controller.onPullResult(r);
+    });
     await onStatsChanged((s) => director?.setStats(s));
     if (!boot.paused) controller.start();
   }

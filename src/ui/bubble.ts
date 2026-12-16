@@ -20,9 +20,13 @@ export class BubbleView {
   private pos = { left: NaN, top: NaN, side: "" };
   private hit: RectV | null = null;
 
+  private targetSent = { key: "", x: NaN, y: NaN };
+
   constructor(
     private readonly parent: HTMLElement,
     private readonly onAnswer: (key: string, button: string) => void,
+    /** Centro do botão "Sim" em v (alvo da teia, marco 4). */
+    private readonly onTarget: (key: string, p: { x: number; y: number }) => void = () => {},
   ) {}
 
   update(f: PetFrame, m: MonitorV): void {
@@ -108,6 +112,18 @@ export class BubbleView {
     const a = fromLocalCss(m, { x: left - HIT_PADDING, y: top - HIT_PADDING });
     const z = fromLocalCss(m, { x: left + w + HIT_PADDING, y: top + h + HIT_PADDING });
     this.setHit({ x: a.x, y: a.y, width: z.x - a.x, height: z.y - a.y });
+
+    // Onde fica o botão "Sim" (depois de posicionar; o rect já considera o transform).
+    const sim = el.querySelector<HTMLButtonElement>('button[data-id="sim"]');
+    if (sim) {
+      const r = sim.getBoundingClientRect();
+      const c = fromLocalCss(m, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      const t = this.targetSent;
+      if (t.key !== this.key || Math.abs(t.x - c.x) > 1 || Math.abs(t.y - c.y) > 1) {
+        this.targetSent = { key: this.key, x: c.x, y: c.y };
+        this.onTarget(this.key, c);
+      }
+    }
   }
 
   private setHit(r: RectV | null): void {
