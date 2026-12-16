@@ -57,3 +57,49 @@ body {
   white-space: pre;
   pointer-events: none;
 }
+
+/* ---------- personagem ---------- */
+.pet-canvas {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pet-zzz {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font: 700 16px/1 system-ui, sans-serif;
+  color: #e0f2fe;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.pet-zzz span {
+  display: inline-block;
+  opacity: 0;
+  animation: zzz 3s ease-in-out infinite;
+}
+.pet-zzz span:nth-child(2) { animation-delay: 1s; font-size: 1.25em; }
+.pet-zzz span:nth-child(3) { animation-delay: 2s; font-size: 1.55em; }
+
+@keyframes zzz {
+  0% { opacity: 0; transform: translate(0, 0); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(0.6em, -1.6em); }
+}
+
+.debug-live {
+  position: fixed;
+  left: 16px;
+  top: 150px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #a7f3d0;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+  pointer-events: none;
+}

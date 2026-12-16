@@ -11,7 +11,10 @@ const fields = {
   usuarioNome: $<HTMLInputElement>("usuario-nome"),
   personagemNome: $<HTMLInputElement>("personagem-nome"),
   debug: $<HTMLInputElement>("debug"),
+  escala: $<HTMLInputElement>("personagem-escala"),
+  dormirApos: $<HTMLInputElement>("dormir-apos"),
 };
+const escalaValor = $<HTMLOutputElement>("escala-valor");
 const status = $<HTMLSpanElement>("status");
 
 let current: Config;
@@ -23,13 +26,21 @@ function fill(c: Config): void {
   if (document.activeElement !== fields.usuarioNome) fields.usuarioNome.value = c.usuario.nome;
   if (document.activeElement !== fields.personagemNome) fields.personagemNome.value = c.personagem.nome;
   fields.debug.checked = c.debug;
+  fields.escala.value = String(c.personagem.escala);
+  escalaValor.textContent = `${Math.round(c.personagem.escala * 100)}%`;
+  if (document.activeElement !== fields.dormirApos) fields.dormirApos.value = String(c.personagem.dormirAposMin);
 }
 
 function collect(): Config {
   return {
     ...current,
     usuario: { ...current.usuario, nome: fields.usuarioNome.value },
-    personagem: { ...current.personagem, nome: fields.personagemNome.value },
+    personagem: {
+      ...current.personagem,
+      nome: fields.personagemNome.value,
+      escala: Number(fields.escala.value),
+      dormirAposMin: Math.round(Number(fields.dormirApos.value) || current.personagem.dormirAposMin),
+    },
     debug: fields.debug.checked,
   };
 }
@@ -67,6 +78,12 @@ async function start(): Promise<void> {
   fields.usuarioNome.addEventListener("blur", () => fill(current));
   fields.personagemNome.addEventListener("blur", () => fill(current));
   fields.debug.addEventListener("change", () => schedule(0));
+  fields.escala.addEventListener("input", () => {
+    escalaValor.textContent = `${Math.round(Number(fields.escala.value) * 100)}%`;
+    schedule(120);
+  });
+  fields.dormirApos.addEventListener("input", () => schedule(500));
+  fields.dormirApos.addEventListener("blur", () => fill(current));
 
   $<HTMLButtonElement>("reset").addEventListener("click", async () => {
     if (!window.confirm("Voltar todas as configurações para o padrão?")) return;

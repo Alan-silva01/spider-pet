@@ -6,8 +6,24 @@ import type { Layout, MonitorV } from "../config/types";
 
 export class DebugOverlay {
   private root: HTMLDivElement | null = null;
+  private liveBox: HTMLDivElement | null = null;
 
   constructor(private readonly parent: HTMLElement) {}
+
+  /** Linha ao vivo (estado, posição, FPS). `null` esconde. */
+  live(text: string | null): void {
+    if (text === null) {
+      this.liveBox?.remove();
+      this.liveBox = null;
+      return;
+    }
+    if (!this.liveBox) {
+      this.liveBox = document.createElement("div");
+      this.liveBox.className = "debug-live";
+      this.parent.append(this.liveBox);
+    }
+    this.liveBox.textContent = text;
+  }
 
   render(enabled: boolean, layout: Layout, monitor: MonitorV | undefined, platform: string): void {
     this.root?.remove();

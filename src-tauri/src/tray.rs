@@ -1,8 +1,8 @@
 //! Ícone e menu da bandeja do sistema.
 //!
 //! Itens: Pausar/Retomar, Dormir/Acordar, Beber água agora, Configurações,
-//! Resumo do dia e Sair. No marco 1, "Dormir", "Beber água" e "Resumo" só emitem
-//! o evento `tray-action` para o frontend; a lógica chega nos marcos 2 e 3.
+//! Resumo do dia e Sair. "Dormir", "Beber água" e "Resumo" emitem o evento
+//! `tray-action` para o frontend ("Beber água" e "Resumo" ganham lógica no marco 3).
 
 use crate::state::AppState;
 use crate::windows_manager::set_pets_visible;
@@ -25,6 +25,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&pause, &sleep, &sep1, &drink, &summary, &settings, &sep2, &quit])?;
 
     let pause_item = pause.clone();
+    *app.state::<AppState>().sleep_item.lock().unwrap() = Some(sleep.clone());
     let builder = TrayIconBuilder::with_id("main");
     // macOS: ícone monocromático "modelo"; o sistema pinta de claro ou escuro conforme o tema.
     #[cfg(target_os = "macos")]
@@ -47,7 +48,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("pet-paused", paused);
             }
             "sleep" => {
-                // O texto do item passa a refletir o estado real no marco 2.
+                // A janela principal do personagem decide e responde com `set_sleeping_label`.
                 let _ = app.emit("tray-action", "sleep-toggle");
             }
             "drink" => {

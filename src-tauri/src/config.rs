@@ -49,6 +49,8 @@ pub struct Personagem {
     pub nome: String,
     pub escala: f64,
     pub modelo: String,
+    /// Minutos sem mexer no mouse/teclado até ele dormir.
+    pub dormir_apos_min: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -141,7 +143,7 @@ impl Default for Usuario {
 
 impl Default for Personagem {
     fn default() -> Self {
-        Self { nome: "Teia".into(), escala: 1.0, modelo: "assets/models/hero.glb".into() }
+        Self { nome: "Teia".into(), escala: 1.0, modelo: "assets/models/hero.glb".into(), dormir_apos_min: 5 }
     }
 }
 
@@ -251,6 +253,7 @@ impl Config {
 
         self.personagem.nome = clean_text(&self.personagem.nome, 30, &d.personagem.nome);
         self.personagem.escala = clamp_f64(self.personagem.escala, 0.3, 3.0, 1.0);
+        self.personagem.dormir_apos_min = clamp_u32(self.personagem.dormir_apos_min, 1, 240);
         // O modelo precisa ser um caminho relativo dentro de assets/, terminando em .glb.
         let m = &self.personagem.modelo;
         if !(m.starts_with("assets/") && m.ends_with(".glb") && !m.contains("..")) {
@@ -430,6 +433,7 @@ mod tests {
         assert_eq!(c.agua.intervalo_min, 60);
         assert_eq!(c.agua.mensagem, "Bebeu água, {nome}?");
         assert_eq!(c.fisica.gravidade, 1800.0);
+        assert_eq!(c.personagem.dormir_apos_min, 5);
         assert!(!c.ia.ativa, "IA precisa vir desligada por padrão");
     }
 

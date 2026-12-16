@@ -9,6 +9,7 @@
 │ monitors.rs      espaço virtual unificado (unidade "v"), DPI       │
 │ windows_manager  1 janela transparente por monitor + vigia (2 s)   │
 │ tray.rs          bandeja e janela de configurações                 │
+│ idle.rs          segundos sem mouse/teclado (só o tempo)           │
 │ state.rs         estado compartilhado (config, layout, pausa)      │
 └───────────────▲───────────────────────────────┬───────────────────┘
         invoke  │                               │ eventos
@@ -18,7 +19,11 @@
 │ bridge/      única porta de entrada para invoke/listen             │
 │ config/      tipos espelhados do Rust e conversão de coordenadas   │
 │ ui/          depuração, estilos (balão de diálogo no marco 3)      │
-│ renderer/ character/ physics/ reminders/ ai/   (próximos marcos)   │
+│ physics/     mundo (chãos), corpo, passo fixo 120 Hz               │
+│ character/   pose, animador (crossfade), comportamento, modelo,    │
+│              controlador (só na janela pet-0)                      │
+│ renderer/    canvas pequeno por janela, câmera ortográfica, luz    │
+│ reminders/ ai/   (próximos marcos)                                 │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -54,6 +59,34 @@ Consequência no Windows com DPI misto: o personagem mantém o mesmo tamanho em 
 
 O **chão** padrão de cada monitor é o fim da **área útil** (`work_area`), acima da barra de tarefas ou do Dock.
 
+## Personagem: quem simula e quem desenha
+
+```
+ pet-0 (monitor principal)                         pet-1, pet-2...
+ ┌─────────────────────────────────────┐          ┌──────────────────┐
+ │ PetController                       │          │                  │
+ │  física 120 Hz → comportamento →    │ emitTo   │  PetRenderer     │
+ │  animador → PetFrame ───────────────┼─────────►│  (só desenha)    │
+ │            │                        │ só se o  │                  │
+ │            ▼                        │ corpo    └──────────────────┘
+ │  PetRenderer (desenha direto)       │ encosta
+ └─────────────────────────────────────┘ no monitor
+```
+
+- Uma única simulação: o personagem tem uma única posição no espaço virtual.
+- `PetFrame` (`src/renderer/frame.ts`): posição do pé (v), altura (v), direção, pose (rotações das juntas), distância até o chão, dormindo.
+- **Canvas pequeno**: cada janela tem um canvas só do tamanho da caixa em volta do corpo (1,7 h × 1,6 h), movido com `transform`. Não há canvas do tamanho da tela. Fora do monitor, o canvas é escondido e nada é desenhado. O WebGL só é criado quando o personagem aparece no monitor pela primeira vez.
+- Com um monitor só, não há nenhuma mensagem entre janelas: a pet-0 desenha direto.
+- Dormindo: depois de 1,2 s de transição, o laço cai para `desempenho.fpsDormindo` (padrão 1 fps; 0 = parado até acordar).
+
+### Modelo provisório e animação
+
+Blender não estava disponível; o modelo provisório é montado em código (`src/character/hero-model.ts`) com cápsulas, esferas e formas extrudadas: traje verde-petróleo, laterais grafite, luvas e botas âmbar, máscara com lentes angulares próprias, gota âmbar no peito. Cerca de 4 mil triângulos.
+
+As animações são procedurais (`src/character/pose.ts`): `idle`, `locomotion` (andar e correr misturados pela velocidade; a fase do passo avança com a distância, para o pé não escorregar), `fall`, `land` (pouso agachado com uma mão no chão) e `sleep` (sentado, cabeça caída). O `Animator` faz crossfade de 0,1 a 0,4 s entre estados e respeita um tempo mínimo em cada um.
+
+Trocar por um .glb do Mixamo (marco 7) troca só `hero-model.ts` e a origem das poses; física, controlador e janelas não mudam.
+
 ## Configuração
 
 1. lê o JSON cru → 2. `migrate` (versões antigas → atual) → 3. desserializa com padrões nos campos ausentes → 4. `sanitize` corrige faixas (intervalos, horários `HH:MM`, textos sem caracteres de controle, caminho do modelo só dentro de `assets/`).
@@ -70,13 +103,17 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `save_config` / `reset_config` | só `settings` | valida, grava, emite `config-changed` |
 | `config_dir_path` | todas | caminho da pasta da config |
 | `take_startup_warning` | todas | aviso de config corrompida (uma vez) |
+| `user_idle_seconds` | todas | segundos sem mouse/teclado (nunca o conteúdo) |
+| `set_sleeping_label` | só `pet-0` | troca o texto "Fazer ele dormir"/"Acordar" na bandeja |
+| `frontend_log` | todas | repassa erros do JavaScript para o log do terminal (até 500 caracteres) |
 
 | Evento | Carga | Quando |
 |---|---|---|
 | `config-changed` | `Config` | config salva |
 | `layout-changed` | `Layout` | monitores mudaram (vigia a cada 2 s) |
 | `pet-paused` | `bool` | Pausar/Retomar na bandeja |
-| `tray-action` | `"sleep-toggle" \| "drink-now" \| "summary"` | itens da bandeja (lógica nos marcos 2 e 3) |
+| `tray-action` | `"sleep-toggle" \| "drink-now" \| "summary"` | itens da bandeja (dormir no marco 2; água e resumo no 3) |
+| `pet-frame` | `PetFrame` | pet-0 → janela de outro monitor, só quando o corpo encosta nele |
 
 ## Segurança (estado no marco 1)
 
@@ -90,4 +127,10 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 |---|---|---|---|---|---|
 | 16/12/2026 | 1 | debug (`tauri dev`) | macOS 26.2, Apple Silicon, 1 monitor, parado | 0,0% | processo do app ≈ 92 MB + 3 processos WebKit ≈ 66 MB (≈ 158 MB) |
 
-Observação: a medição é de build de **debug**. O build de release (otimizado) entra no marco 7, com as metas da seção 12 (abaixo de 150 MB ativo). A contagem dos processos WebKit é aproximada: o macOS divide o WebView em processos separados e parte da memória é compartilhada.
+| 16/12/2026 | 2 | debug (`tauri dev`) | macOS, 1 monitor, personagem andando, 30 fps, qualidade média | ≈ 20% de um núcleo somando app (≈ 5%), WebContent (≈ 9%) e GPU do WebKit (≈ 6,5%) | WebContent ≈ 134 MB + app ≈ 34 MB + GPU ≈ 35 MB |
+
+Primeira medição do marco 2 (antes de desenhar direto na pet-0, com todo quadro passando pelo Rust): ≈ 29%.
+
+**Desvio das metas (CPU < 3%)**: ainda muito acima. Hipóteses a atacar no marco 7: build de release, desenhar só quando a pose muda de verdade, FPS menor parado (idle a 15 fps), e o custo do macOS de compor uma janela transparente de tela inteira a cada quadro.
+
+Observação: as medições são de build de **debug**. O build de release (otimizado) entra no marco 7, com as metas da seção 12 (abaixo de 150 MB ativo). A contagem dos processos WebKit é aproximada: o macOS divide o WebView em processos separados e parte da memória é compartilhada.

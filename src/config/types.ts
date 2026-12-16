@@ -4,7 +4,7 @@
 export interface Config {
   versao: number;
   usuario: { nome: string; idioma: string };
-  personagem: { nome: string; escala: number; modelo: string };
+  personagem: { nome: string; escala: number; modelo: string; dormirAposMin: number };
   agua: {
     ativo: boolean;
     intervaloMin: number;

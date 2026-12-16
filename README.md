@@ -4,7 +4,7 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 1 (esqueleto).** Já existe uma janela transparente por monitor, que deixa o clique passar, o ícone na bandeja e a configuração em arquivo. O personagem 3D chega no Marco 2. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 2 (personagem em cena).** O Teia (modelo provisório) cai na tela, anda, corre, para, dorme e atravessa monitores. Os lembretes chegam no Marco 3. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -28,9 +28,9 @@ npm install
 npm run tauri dev
 ```
 
-O app não abre nenhuma janela visível: ele aparece como uma **gota** na barra de menus (macOS) ou na bandeja (Windows). Clique nela para ver o menu.
+O personagem cai do alto da tela e começa a andar sobre o Dock/barra de tarefas. O controle fica na **gota** da barra de menus (macOS) ou da bandeja (Windows): pausar, dormir/acordar, configurações e sair.
 
-Para ver as janelas transparentes, abra **Configurações** pela bandeja e ligue o **Modo depuração**: cada monitor ganha uma moldura verde, uma linha laranja no "chão" e um quadro com os números.
+O **Modo depuração** (nas configurações) desenha a moldura de cada monitor, a linha do "chão" e uma caixa com o estado do personagem e os quadros por segundo.
 
 ## Testes
 
@@ -68,7 +68,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 | # | Marco | Estado |
 |---|---|---|
 | 1 | Esqueleto: janelas por monitor, bandeja, config | **pronto** |
-| 2 | Personagem em cena (modelo, idle/walk/sleep, troca de monitor) | a fazer |
+| 2 | Personagem em cena (modelo, idle/walk/sleep, troca de monitor) | **pronto** (modelo provisório) |
 | 3 | Lembrete de água e configurações completas | a fazer |
 | 4 | Teia e cursor real | a fazer |
 | 5 | Balanço e física entre telas | a fazer |
@@ -81,5 +81,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 
 - Linux não é suportado.
 - Ainda não há instância única: abrir o app duas vezes cria dois ícones na bandeja.
-- "Fazer ele dormir", "Beber água agora" e "Resumo do dia" ainda não fazem nada visível (Marcos 2 e 3).
+- "Beber água agora" e "Resumo do dia" ainda não fazem nada visível (Marco 3).
+- O modelo é **provisório** (feito em código, sem Blender) e as animações são procedurais; os clipes do Mixamo entram no Marco 7.
+- Consumo de CPU ainda acima da meta (≈ 20% de um núcleo em build de depuração, com ele andando). Otimização no Marco 7.
 - Testado só no macOS com 1 monitor. Windows e vários monitores ainda sem teste real (ver roteiro manual).

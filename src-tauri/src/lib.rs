@@ -4,9 +4,11 @@
 //! - `config`: config.json (padrões, validação, migração);
 //! - `monitors`: espaço virtual unificado e DPI;
 //! - `windows_manager`: uma janela transparente por monitor;
-//! - `tray`: bandeja do sistema.
+//! - `tray`: bandeja do sistema;
+//! - `idle`: tempo ocioso do usuário (marco 2: ele dorme quando você para).
 
 mod config;
+mod idle;
 mod monitors;
 mod state;
 mod tray;
@@ -70,6 +72,37 @@ fn reset_config(window: WebviewWindow, app: AppHandle, state: State<'_, AppState
     apply_config(&app, &state, Config::default())
 }
 
+/// Segundos desde o último uso de mouse/teclado (só o tempo, nunca o conteúdo).
+#[tauri::command]
+fn user_idle_seconds() -> f64 {
+    idle::user_idle_seconds()
+}
+
+/// A janela principal do personagem (`pet-0`) avisa se ele está dormindo,
+/// para o item da bandeja mostrar "Fazer ele dormir" ou "Acordar".
+#[tauri::command]
+fn set_sleeping_label(window: WebviewWindow, state: State<'_, AppState>, sleeping: bool) -> Result<(), String> {
+    if window.label() != windows_manager::pet_label(0) {
+        return Err("operação não permitida nesta janela".into());
+    }
+    if let Some(item) = state.sleep_item.lock().unwrap().as_ref() {
+        item.set_text(if sleeping { "Acordar" } else { "Fazer ele dormir" }).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Repassa mensagens e erros do frontend para o log do Rust (sem dados pessoais:
+/// só mensagens técnicas do próprio app). Limitado a 500 caracteres.
+#[tauri::command]
+fn frontend_log(window: WebviewWindow, level: String, message: String) {
+    let msg: String = message.chars().filter(|c| !c.is_control() || *c == ' ').take(500).collect();
+    match level.as_str() {
+        "error" => log::error!("[{}] {msg}", window.label()),
+        "warn" => log::warn!("[{}] {msg}", window.label()),
+        _ => log::info!("[{}] {msg}", window.label()),
+    }
+}
+
 fn apply_config(app: &AppHandle, state: &AppState, mut config: Config) -> Result<Config, String> {
     config.sanitize();
     config::save(&state.config_dir, &config)?;
@@ -88,7 +121,10 @@ pub fn run() {
             take_startup_warning,
             config_dir_path,
             save_config,
-            reset_config
+            reset_config,
+            user_idle_seconds,
+            set_sleeping_label,
+            frontend_log
         ])
         .setup(|app| {
             // macOS: app de bandeja, sem ícone no Dock e sem roubar o menu do app ativo.

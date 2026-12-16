@@ -22,4 +22,8 @@
 | wave / celebrate / sad | reações aos lembretes | |
 | stretch | alongando | |
 
+## Situação no marco 2
+
+Ainda não há clipes do Mixamo. Os estados `idle`, `walk`/`run` (um estado só, `locomotion`, misturado pela velocidade), `fall`, `land` e `sleep` são **procedurais** em `src/character/pose.ts`, com os mesmos nomes de juntas que o esqueleto final vai usar. Quando os clipes chegarem, o `AnimationMixer` passa a gerar as poses e os procedurais ficam como reserva.
+
 Os nomes exatos dos arquivos e as adaptações feitas serão anotados aqui quando baixados.
