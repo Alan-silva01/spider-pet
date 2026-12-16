@@ -39,7 +39,8 @@
 | stretch | Arm Stretching | 0,4 a 5,6 s | |
 | dance | Dancing Twerk | 0,2 a 4,2 s | ação rara do comportamento |
 | climb | Climbing Ladder | todo | no Mixamo vem virado meia-volta (`turn` desfaz); no app fica **de perfil, olhando para a borda da tela**, a 0,24 h dela (a mão encosta na borda); sobe 0,32 h/s |
-| swing (pendurado) | Hanging Idle | 0 a 2 s | corpo girado no quadril pela corda |
+| swing (pendurado) | Hanging Idle (só as pernas) | 0 a 2 s | braços calculados: as duas mãos juntas no fio, acima da cabeça, com o corpo alinhado à corda (as mãos abertas do Mixamo não seguram um fio) |
+| web_shoot na parede | Climbing Ladder + braço calculado | — | saindo da parede: continua agarrado, olha para trás por cima do ombro e lança com o braço do lado da câmera (arma atrás da cabeça e estica para a âncora); o outro braço e as pernas seguem na parede |
 | web_shoot (lançar a teia) | Goalie Throw | 1,0 a 2,3 s, 1,3× mais rápido | de perfil para o alvo; alvo à esquerda → espelhado; tronco inclina para trás em alvo alto; a teia sai em `releaseS` (0,65 s do clipe) |
 
 Continua procedural (`pose.ts`): `pull` (segurar e puxar o cursor, o braço **mira** no cursor) e os que não têm clipe.

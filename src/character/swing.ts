@@ -8,6 +8,7 @@
 // (`predictLanding`). Solta quando esse ponto alcança o destino, ou quando o alcance
 // para de crescer (passou do ângulo de maior alcance).
 
+import { climbFacing } from "./climb";
 import { throwWindup } from "./clips";
 import type { Body, StepEvents, StepInput } from "../physics/body";
 import { predictLanding, type Rope, ropeAngle } from "../physics/rope";
@@ -107,11 +108,18 @@ export class SwingAction implements Maneuver {
   }
 
   params(b: Body): Partial<AnimParams> {
-    return { aim: this.phase === "shoot" ? this.aim(b) : undefined, ropeAngle: this.angle(b) };
+    const shooting = this.phase === "shoot";
+    return {
+      aim: shooting ? this.aim(b) : undefined,
+      ropeAngle: this.angle(b),
+      // Saindo da parede: lança agarrado nela, olhando para trás (não fica em pé).
+      wallThrow: shooting && this.fromWall !== null && this.windup > 0 ? { dir: this.fromWall, windup: this.windup } : undefined,
+    };
   }
 
   facing(b: Body): number | null {
     // Lançando: de perfil para a âncora (arremesso por cima do ombro). Pendurado: de frente.
+    if (this.phase === "shoot" && this.fromWall !== null && this.windup > 0) return climbFacing(this.fromWall); // segue de frente para a parede
     if (this.phase === "shoot") return this.windup > 0 ? this.dir * (Math.PI / 2) : b.dir * 0.12;
     return this.phase === "swing" ? b.dir * 0.12 : null;
   }

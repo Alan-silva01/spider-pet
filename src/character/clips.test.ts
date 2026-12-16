@@ -159,3 +159,52 @@ describe("lançar a teia (Goalie Throw)", () => {
     probe.dispose();
   });
 });
+
+describe("segurando a teia", () => {
+  it("balançando, as DUAS mãos ficam juntas no fio, em qualquer ângulo da corda", async () => {
+    const { Animator } = await import("./animator");
+    const { HandProbe } = await import("./hand-probe");
+    const probe = new HandProbe();
+    for (const ang of [-0.9, -0.4, 0, 0.4, 0.9]) {
+      const a = new Animator();
+      a.request("swing", true);
+      let pose = a.update(0.5, { speedH: 0, landImpact: 0, ropeAngle: ang });
+      pose = a.update(0.5, { speedH: 0, landImpact: 0, ropeAngle: ang });
+      const hands = probe.hands(0, 0, 1, 0.12, pose);
+      // Onde a física prende a corda: HAND_H na direção da âncora.
+      const rope = { x: Math.sin(ang) * HAND_H, y: -Math.cos(ang) * HAND_H };
+      expect(Math.hypot(hands.L.x - hands.R.x, hands.L.y - hands.R.y), `mãos juntas, ângulo ${ang}`).toBeLessThan(0.12);
+      const mid = { x: (hands.L.x + hands.R.x) / 2, y: (hands.L.y + hands.R.y) / 2 };
+      expect(Math.hypot(mid.x - rope.x, mid.y - rope.y), `mãos no fio, ângulo ${ang}`).toBeLessThan(0.1);
+    }
+    probe.dispose();
+  });
+
+  for (const dir of [1, -1] as const) {
+    it(`saindo da parede (${dir === 1 ? "direita" : "esquerda"}): fica agarrado, olha para trás e lança com um braço`, async () => {
+      const { Animator } = await import("./animator");
+      const { HandProbe } = await import("./hand-probe");
+      const { climbFacing } = await import("./climb");
+      const { aimFor } = await import("./pose");
+      const probe = new HandProbe();
+      const windup = 0.5;
+      // Âncora para dentro da tela e para cima (lado oposto à parede).
+      const aim = aimFor(-dir * 4, -3);
+      const a = new Animator();
+      a.request("web_shoot", true);
+      const params = { speedH: 0, landImpact: 0, aim, wallThrow: { dir, windup } };
+      let pose = a.update(0.2, params);
+      for (let i = 0; i < 4; i++) pose = a.update(0.1, params); // t = 0,6 s: já soltou
+      const facing = climbFacing(dir);
+      const hands = probe.hands(0, 0, 1, facing, pose);
+      const thrower = dir === 1 ? hands.R : hands.L;
+      const holder = dir === 1 ? hands.L : hands.R;
+      // O braço que lança aponta para a âncora (para dentro da tela e para cima)...
+      expect(-dir * thrower.x, "mão que lança vai para dentro da tela").toBeGreaterThan(0.1);
+      expect(-thrower.y, "acima do ombro").toBeGreaterThan(0.8);
+      // ...e a outra mão continua na parede.
+      expect(dir * holder.x, "outra mão na parede").toBeGreaterThan(0.15);
+      probe.dispose();
+    });
+  }
+});

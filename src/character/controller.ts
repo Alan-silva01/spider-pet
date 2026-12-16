@@ -21,7 +21,7 @@ import { type Body, type BodyParams, defaultParams, Simulation, stepBody } from 
 import { type Platform, World } from "../physics/world";
 import { BOX, BOX_H, BOX_W, type PetFrame } from "../renderer/frame";
 import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/director";
-import { Animator } from "./animator";
+import { type AnimParams, Animator } from "./animator";
 import { Behavior } from "./behavior";
 import type { Aim, Pose } from "./pose";
 import { ClimbAction } from "./climb";
@@ -437,7 +437,7 @@ export class PetController implements PetHooks {
       anim: this.anim.state,
       bubble: this.director?.bubble() ?? null,
       props: { cup: this.script[0]?.cup === true },
-      web: this.gluedToHand(web.line ?? (mv ? mv.line(this.body) : null), pose, !web.line && mv !== null, animParams.aim),
+      web: this.gluedToHand(web.line ?? (mv ? mv.line(this.body) : null), pose, !web.line && mv !== null, animParams.aim, animParams.wallThrow),
     };
     this.dispatch(frame);
 
@@ -450,7 +450,13 @@ export class PetController implements PetHooks {
    * Prende a ponta da teia na mão de verdade (medida na pose deste quadro).
    * Pendurado (balanço, zip): entre as duas mãos. Lançando/puxando: a mão mais perto do alvo.
    */
-  private gluedToHand(line: PetFrame["web"], pose: Pose, maneuver: boolean, aim: Aim | undefined): PetFrame["web"] {
+  private gluedToHand(
+    line: PetFrame["web"],
+    pose: Pose,
+    maneuver: boolean,
+    aim: Aim | undefined,
+    wallThrow: AnimParams["wallThrow"],
+  ): PetFrame["web"] {
     if (!line) return null;
     const st = this.anim.state;
     // Soltou a corda (voo/queda): a ponta solta já está indo embora; não prende.
@@ -459,6 +465,8 @@ export class PetController implements PetHooks {
     let from: { x: number; y: number };
     if (maneuver && st === "swing") {
       from = { x: (hands.L.x + hands.R.x) / 2, y: (hands.L.y + hands.R.y) / 2 };
+    } else if (st === "web_shoot" && wallThrow) {
+      from = hands[wallThrow.dir === 1 ? "R" : "L"]; // o braço do lado da câmera
     } else if (st === "web_shoot" && aim) {
       // Arremesso do Mixamo: lança com a mão de trás do perfil (direita para alvo à direita).
       // Pose calculada (sem o clipe): o braço do lado do alvo.

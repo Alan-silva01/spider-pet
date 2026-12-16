@@ -5,6 +5,7 @@
 // pose do estado novo ao longo de `fade` segundos (smoothstep). Isso dá a mesma
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
+import * as THREE from "three";
 import { clip, type ClipName, mirrorPose, sampleClip, THROW_RATE } from "./clips";
 import {
   type Aim, blendPoses, celebratePose, climbPose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
@@ -54,16 +55,7 @@ export const MIN_TIME: Record<AnimState, number> = {
   dance: 0.5,
 };
 
-/** Altura do quadril (pivô do corpo) em alturas, para girar o corpo na corda. */
-const HIP_H = 0.507;
-
-/** Gira o corpo inteiro no quadril (ângulo da corda) mantendo o pé no ponto da física. */
-function hangOnRope(p: Pose, ropeAngle: number): Pose {
-  const a = -ropeAngle;
-  p.joints.hips = [p.joints.hips[0], p.joints.hips[1], p.joints.hips[2] + a];
-  p.offset = [p.offset[0] - HIP_H * Math.sin(a), p.offset[1] - (HIP_H - HIP_H * Math.cos(a)), p.offset[2]];
-  return p;
-}
+const LEG_JOINTS = ["thighL", "shinL", "footL", "thighR", "shinR", "footR"] as const;
 
 export interface AnimParams {
   /** Velocidade horizontal em alturas por segundo (|vx| / altura). */
@@ -76,6 +68,57 @@ export interface AnimParams {
   ropeAngle?: number;
   /** Escalada: fase da passada, lado da parede e quanto olha para você. */
   climb?: { gait: number; dir: 1 | -1; look: number };
+  /** Lançando a teia AGARRADO NA PAREDE (lado da parede e tempo até soltar). */
+  wallThrow?: { dir: 1 | -1; windup: number };
+}
+
+/** Euler XYZ (como o Three aplica) → quatérnio. */
+const quat = (e: readonly number[]) => new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], e[2], "XYZ"));
+
+/** Rotação (X e Z) que leva um osso que aponta para baixo até a direção `d` (no espaço do pai). */
+function aimDown(d: THREE.Vector3): [number, number, number] {
+  return [Math.atan2(-d.z, -d.y), 0, Math.asin(Math.max(-1, Math.min(1, d.x)))];
+}
+
+/**
+ * Agarrado na parede (de frente para ela), olha para trás por cima do ombro e lança a
+ * teia com o braço do lado da câmera; o outro braço e as pernas seguem segurando a parede.
+ */
+function wallThrowPose(t: number, aim: Aim, w: { dir: 1 | -1; windup: number }): Pose | null {
+  const c = clip("climb");
+  if (!c) return null;
+  const p = sampleClip(c, 0);
+  const side = w.dir === 1 ? "R" : "L"; // de frente para a parede, este é o lado que você vê
+  const ease = (x: number) => smoothstep(Math.max(0, Math.min(1, x)));
+  // Olha para trás (para onde vai lançar).
+  const look = ease(t / Math.max(0.15, w.windup * 0.6));
+  const yaw = -w.dir * 1.25 * look;
+  p.joints.neck = [p.joints.neck[0], p.joints.neck[1] + yaw * 0.45, p.joints.neck[2]];
+  p.joints.head = [p.joints.head[0] * (1 - look), p.joints.head[1] + yaw * 0.55, p.joints.head[2]];
+  p.joints.chest = [p.joints.chest[0], p.joints.chest[1] + yaw * 0.25, p.joints.chest[2]];
+
+  // Direção do alvo no corpo: de frente para a parede, o eixo da tela vira o eixo Z do corpo.
+  const wx = Math.sin(aim.angle);
+  const wy = -Math.cos(aim.angle);
+  const target = new THREE.Vector3(0, wy, wx * w.dir).normalize();
+  // Espaço do ombro = quadril · coluna · peito.
+  const toChest = quat(p.joints.hips).multiply(quat(p.joints.spine)).multiply(quat(p.joints.chest)).invert();
+  const aimed = aimDown(target.clone().applyQuaternion(toChest));
+  // Armado: braço para cima e para trás da cabeça, cotovelo dobrado.
+  const cocked = aimDown(new THREE.Vector3(0, 0.85, 0.5).normalize().applyQuaternion(toChest));
+  const grip = p.joints[`upperArm${side}`];
+  const gripFore = p.joints[`foreArm${side}`];
+  const k1 = ease((t - w.windup * 0.35) / (w.windup * 0.55)); // solta da parede e arma
+  const k2 = ease((t - w.windup) / 0.09); // estica na direção do alvo
+  const lerp3 = (a: readonly number[], b: readonly number[], k: number): [number, number, number] => [
+    a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k,
+  ];
+  const armed = lerp3(grip, cocked, k1);
+  const foreArmed = lerp3(gripFore, [-1.5, 0, 0], k1);
+  p.joints[`upperArm${side}`] = lerp3(armed, aimed, k2);
+  p.joints[`foreArm${side}`] = lerp3(foreArmed, [0, 0, 0], k2);
+  p.joints[`hand${side}`] = [0, 0, 0];
+  return p;
 }
 
 export class Animator {
@@ -167,8 +210,12 @@ export class Animator {
       case "dance":
         return play(this.state);
       case "swing": {
-        const p = play("hang", this.clock);
-        return p ? hangOnRope(p, params.ropeAngle ?? 0) : null;
+        // Braços: as DUAS mãos juntas no fio, acima da cabeça (pose calculada, alinhada
+        // com a corda). Pernas: soltas, do "Hanging Idle" do Mixamo.
+        const p = swingPose(this.clock, params.ropeAngle ?? 0);
+        const legs = play("hang", this.clock);
+        if (legs) for (const j of LEG_JOINTS) p.joints[j] = legs.joints[j];
+        return p;
       }
       case "climb": {
         const c = clip("climb");
@@ -185,6 +232,7 @@ export class Animator {
         return p;
       }
       case "web_shoot": {
+        if (params.wallThrow) return wallThrowPose(t, params.aim ?? { angle: 2.4, side: "L" }, params.wallThrow);
         // Arremesso por cima do ombro (Goalie Throw). O corpo fica de perfil para o alvo
         // (o controlador vira); alvo à esquerda → espelha, para lançar com a mão da frente.
         const c = clip("throw");
