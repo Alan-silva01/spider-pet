@@ -14,34 +14,120 @@
 
       <div id="warning" class="warning" hidden></div>
 
+      <section class="today">
+        <h2>Hoje</h2>
+        <p id="today-text" class="big">—</p>
+        <div class="row wrap">
+          <button id="quiet" type="button">Me deixa em paz por 1h</button>
+          <span id="quiet-text" class="muted"></span>
+        </div>
+      </section>
+
       <section>
         <h2>Você</h2>
-        <label>Seu nome <input id="usuario-nome" type="text" maxlength="40" autocomplete="off" /></label>
+        <label>Seu nome <input data-path="usuario.nome" type="text" maxlength="40" autocomplete="off" /></label>
       </section>
 
       <section>
         <h2>Personagem</h2>
-        <label>Nome do personagem <input id="personagem-nome" type="text" maxlength="30" autocomplete="off" /></label>
-        <label>Tamanho <span class="row"><input id="personagem-escala" type="range" min="0.5" max="2" step="0.05" /><output id="escala-valor"></output></span></label>
+        <label>Nome do personagem <input data-path="personagem.nome" type="text" maxlength="30" autocomplete="off" /></label>
+        <label>Tamanho
+          <span class="row"><input data-path="personagem.escala" type="range" min="0.5" max="2" step="0.05" /><output data-for="personagem.escala"></output></span>
+        </label>
         <label>Dormir depois de quantos minutos sem você mexer no computador
-          <input id="dormir-apos" type="number" min="1" max="240" step="1" /></label>
+          <input data-path="personagem.dormirAposMin" type="number" min="1" max="240" step="1" />
+        </label>
+      </section>
+
+      <section>
+        <h2>Água</h2>
+        <label class="check"><input data-path="agua.ativo" type="checkbox" /> Lembrar de beber água</label>
+        <div class="grid">
+          <label>A cada (min) <input data-path="agua.intervaloMin" type="number" min="5" max="480" step="5" /></label>
+          <label>Meta de copos por dia <input data-path="agua.metaCopos" type="number" min="1" max="30" /></label>
+          <label>Das <input data-path="agua.inicio" type="time" /></label>
+          <label>Até <input data-path="agua.fim" type="time" /></label>
+          <label>"Depois" adia por (min) <input data-path="agua.sonecaMin" type="number" min="1" max="240" /></label>
+        </div>
+        <fieldset class="days" data-days="agua.dias"><legend>Dias</legend></fieldset>
+        <label>Mensagem <input data-path="agua.mensagem" type="text" maxlength="120" /></label>
+        <p class="muted small">Variáveis: {nome}, {copos}, {meta}, {hora}.</p>
+        <label class="check"><input data-path="agua.puxarCursor" type="checkbox" /> Deixar a teia puxar o meu cursor até o botão "Sim" (ele nunca clica por você; chega no marco 4)</label>
+      </section>
+
+      <section>
+        <h2>Almoço</h2>
+        <label class="check"><input data-path="almoco.ativo" type="checkbox" /> Lembrar do almoço</label>
+        <div class="grid">
+          <label>Horário <input data-path="almoco.hora" type="time" /></label>
+        </div>
+        <fieldset class="days" data-days="almoco.dias"><legend>Dias</legend></fieldset>
+        <label>Mensagem <input data-path="almoco.mensagem" type="text" maxlength="120" /></label>
+      </section>
+
+      <section>
+        <h2>Pausas</h2>
+        <label class="check"><input data-path="pausas.olhos2020" type="checkbox" /> Descansar os olhos (20-20-20: a cada 20 min, olhar longe por 20 s)</label>
+        <div class="grid">
+          <label>Alongar a cada (min, 0 = nunca) <input data-path="pausas.alongarMin" type="number" min="0" max="240" step="5" /></label>
+          <label>Postura a cada (min) <input data-path="pausas.posturaMin" type="number" min="10" max="240" step="5" /></label>
+        </div>
+        <label class="check"><input data-path="pausas.postura" type="checkbox" /> Lembrar da postura</label>
+        <div class="grid">
+          <label>Das <input data-path="pausas.inicio" type="time" /></label>
+          <label>Até <input data-path="pausas.fim" type="time" /></label>
+        </div>
+        <fieldset class="days" data-days="pausas.dias"><legend>Dias</legend></fieldset>
+        <div class="grid">
+          <label class="check"><input data-path="pausas.dormir" type="checkbox" /> Avisar a hora de dormir</label>
+          <label>às <input data-path="pausas.horaDormir" type="time" /></label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Física</h2>
+        <div class="grid">
+          <label>Gravidade <input data-path="fisica.gravidade" type="number" min="200" max="6000" step="100" /></label>
+          <label>Leitura das janelas (vezes/s) <input data-path="fisica.taxaJanelasHz" type="number" min="5" max="30" /></label>
+        </div>
+        <label class="check"><input data-path="fisica.colidirJanelas" type="checkbox" /> Esbarrar nas janelas abertas (marco 6)</label>
+        <label class="check"><input data-path="fisica.ocultarEmTelaCheia" type="checkbox" /> Esconder com app em tela cheia (marco 6)</label>
+      </section>
+
+      <section>
+        <h2>Desempenho</h2>
+        <div class="grid">
+          <label>Quadros por segundo <input data-path="desempenho.fpsMax" type="number" min="15" max="60" step="5" /></label>
+          <label>Quadros/s dormindo (0 = parado) <input data-path="desempenho.fpsDormindo" type="number" min="0" max="5" /></label>
+          <label>Qualidade
+            <select data-path="desempenho.qualidade">
+              <option value="baixa">Baixa</option>
+              <option value="media">Média</option>
+              <option value="alta">Alta</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="later">
+        <h2>Em breve</h2>
+        <p class="muted small">Iniciar com o sistema e atalho global (marcos 4 e 9). IA opcional, que já vem desligada (marco 8).</p>
       </section>
 
       <section>
         <h2>Avançado</h2>
-        <label class="check">
-          <input id="debug" type="checkbox" />
-          Modo depuração (moldura em cada monitor, linha do chão e números)
-        </label>
+        <label class="check"><input data-path="debug" type="checkbox" /> Modo depuração (moldura em cada monitor, linha do chão e números)</label>
       </section>
 
       <footer>
         <span id="status" class="muted" aria-live="polite"></span>
-        <button id="reset" type="button">Restaurar padrões</button>
+        <span class="row">
+          <button id="open-dir" type="button">Abrir pasta da config</button>
+          <button id="reset" type="button">Restaurar padrões</button>
+        </span>
       </footer>
 
       <p class="muted small">Arquivo de configuração: <code id="config-path"></code></p>
-      <p class="muted small">Água, almoço, pausas, física e IA ganham campos aqui no marco 3.</p>
     </main>
     <script type="module" src="/src/settings.ts"></script>
   </body>

@@ -76,3 +76,35 @@ Preparação: `npm run tauri dev`. Para ver só o personagem, desligue o modo de
 | Data | Sistema | Monitores / escala | Itens que passaram | Observações |
 |---|---|---|---|---|
 | 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt, Retina 2x | verificado pelo Claude nos logs: WebGL inicia, primeiro quadro chega no estado `fall`, sem erros de JavaScript; testes automáticos de física, animação e comportamento passam | itens 1 a 16 pendentes de teste visual pelo usuário |
+
+## Marco 3: lembretes e configurações
+
+Dica: para não esperar 1 hora, ponha "Água → A cada" em **5 min** nas configurações. O primeiro lembrete nunca aparece nos primeiros 90 s depois de abrir o app.
+
+1. [ ] **Bandeja → Resumo do dia**: ele acena e aparece o balão "Hoje: N de 8 copos de água, Alan." com o botão **Ok**.
+2. [ ] **Clique só no balão**: com o balão aberto, clique em algo atrás do personagem, fora do balão. O clique chega no app de baixo. Passe o mouse sobre os botões: eles reagem (borda/cor).
+3. [ ] Clique em **Ok**: o balão some e ele volta a passear.
+4. [ ] **Bandeja → Beber água agora**: ele bebe num copinho e comemora. O topo do menu da bandeja passa a dizer "Hoje: 1 de 8 copos de água" (e, no macOS, aparece `1/8` ao lado da gota).
+5. [ ] **Lembrete de água** (com intervalo de 5 min): ele para, vira para você, acena, e aparece "Bebeu água, Alan?" com **Sim** e **Depois**.
+6. [ ] Com o balão aberto, mude **seu nome** nas configurações: a frase do balão muda na hora.
+7. [ ] **Sim**: ele bebe e comemora; o contador sobe 1.
+8. [ ] No próximo lembrete, **Depois**: ele fica triste, o contador não muda, e o lembrete volta depois da soneca (padrão 15 min; ponha 1 min para testar).
+9. [ ] Deixe um lembrete sem responder por 3 min: o balão some sozinho.
+10. [ ] **O app nunca clica sozinho** em nada.
+11. [ ] Feche o app (Sair) e abra de novo: o contador de copos de hoje continua o mesmo.
+12. [ ] **Almoço**: ponha o horário para daqui a 2 min. Na hora, aparece "Hora do almoço, Alan!" com **Bora!** e **Depois**. "Bora!" faz ele comemorar e não repete mais hoje.
+13. [ ] **Pausas**: ligue 20-20-20 e ponha "Alongar a cada" = 10 min (dentro do horário e dos dias marcados): aparecem os avisos de olhos e de alongar. "Feito" no alongar faz ele alongar junto.
+14. [ ] **Me deixa em paz por 1h** (nas configurações): nenhum lembrete aparece; o texto mostra até que horas. "Voltar a lembrar agora" desfaz.
+15. [ ] **Dias e horários**: desmarque o dia de hoje na água: o lembrete de água não aparece mais.
+16. [ ] **Restaurar padrões** volta tudo; **Abrir pasta da config** abre o Finder/Explorer com `config.json` e `stats.json`.
+17. [ ] Se você ficar mais de 2 min sem mexer no computador, nenhum lembrete aparece até você voltar.
+
+### Com 2 monitores
+
+18. [ ] Com ele no monitor 2, peça o **Resumo do dia**: o balão aparece no monitor 2 e o **Ok** funciona.
+
+### Resultado registrado (marco 3)
+
+| Data | Sistema | Monitores / escala | Itens que passaram | Observações |
+|---|---|---|---|---|
+| 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: app recarrega sem erros, `stats.json` criado; testes automáticos do agendador (14), do diretor (8) e do Rust (stats, áreas clicáveis) passam | itens 1 a 18 pendentes de teste visual pelo usuário. Ponto de atenção: confirmar no item 2 que o clique no botão funciona numa janela que não recebe foco (macOS) |

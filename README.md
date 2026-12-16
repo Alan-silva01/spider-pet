@@ -4,7 +4,7 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 2 (personagem em cena).** O Teia (modelo provisório) cai na tela, anda, corre, para, dorme e atravessa monitores. Os lembretes chegam no Marco 3. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 3 (lembretes).** O Teia (modelo provisório) passeia pela tela, atravessa monitores e lembra você de beber água ("Bebeu água, {nome}?" com Sim/Depois), almoçar e fazer pausas. A teia que puxa o cursor chega no Marco 4. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -28,7 +28,9 @@ npm install
 npm run tauri dev
 ```
 
-O personagem cai do alto da tela e começa a andar sobre o Dock/barra de tarefas. O controle fica na **gota** da barra de menus (macOS) ou da bandeja (Windows): pausar, dormir/acordar, configurações e sair.
+O personagem cai do alto da tela e começa a andar sobre o Dock/barra de tarefas. O controle fica na **gota** da barra de menus (macOS) ou da bandeja (Windows): copos de hoje, pausar, dormir/acordar, beber água agora, resumo do dia, configurações e sair. No macOS, os copos do dia aparecem ao lado da gota (ex.: `3/8`).
+
+Os lembretes aparecem num balão ao lado dele. Só o balão aceita clique; o resto da tela continua normal. O app **nunca clica por você**.
 
 O **Modo depuração** (nas configurações) desenha a moldura de cada monitor, a linha do "chão" e uma caixa com o estado do personagem e os quadros por segundo.
 
@@ -48,6 +50,8 @@ O roteiro de teste manual de cada marco está em [`docs/TESTES_MANUAIS.md`](docs
 |---|---|
 | macOS | `~/Library/Application Support/dev.spiderpet.app/config.json` |
 | Windows | `%APPDATA%\dev.spiderpet.app\config.json` |
+
+Na mesma pasta fica o `stats.json`: copos por dia (últimos 60 dias) e quando cada lembrete apareceu por último.
 
 Se o arquivo estiver corrompido, o app guarda uma cópia (`config.json.corrompido-<número>`) e volta aos padrões.
 
@@ -69,7 +73,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 |---|---|---|
 | 1 | Esqueleto: janelas por monitor, bandeja, config | **pronto** |
 | 2 | Personagem em cena (modelo, idle/walk/sleep, troca de monitor) | **pronto** (modelo provisório) |
-| 3 | Lembrete de água e configurações completas | a fazer |
+| 3 | Lembrete de água e configurações completas | **pronto** |
 | 4 | Teia e cursor real | a fazer |
 | 5 | Balanço e física entre telas | a fazer |
 | 6 | Colisão com janelas abertas | a fazer |
@@ -81,7 +85,9 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 
 - Linux não é suportado.
 - Ainda não há instância única: abrir o app duas vezes cria dois ícones na bandeja.
-- "Beber água agora" e "Resumo do dia" ainda não fazem nada visível (Marco 3).
+- Os lembretes ainda não sabem quando há app em tela cheia ou "Não perturbe" ligado (detecção de tela cheia no Marco 6).
+- O Pomodoro opcional ainda não existe.
+- A soneca ("Depois") fica só na memória: se o app reiniciar, o lembrete adiado volta a seguir o intervalo normal.
 - O modelo é **provisório** (feito em código, sem Blender) e as animações são procedurais; os clipes do Mixamo entram no Marco 7.
 - Consumo de CPU ainda acima da meta (≈ 20% de um núcleo em build de depuração, com ele andando). Otimização no Marco 7.
 - Testado só no macOS com 1 monitor. Windows e vários monitores ainda sem teste real (ver roteiro manual).

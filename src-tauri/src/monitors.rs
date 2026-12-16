@@ -24,7 +24,7 @@
 //!
 //! A física sempre roda em `v`. Cada janela só converte na hora de desenhar.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Dados crus de um monitor, como o sistema informa (pixels físicos).
 #[derive(Debug, Clone, PartialEq)]
@@ -44,7 +44,7 @@ pub struct RawMonitor {
 }
 
 /// Retângulo em unidades virtuais.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RectV {
     pub x: f64,
     pub y: f64,
@@ -55,7 +55,7 @@ pub struct RectV {
 impl RectV {
     pub fn right(&self) -> f64 { self.x + self.width }
     pub fn bottom(&self) -> f64 { self.y + self.height }
-    #[allow(dead_code)] // usado pela física a partir do marco 2
+    #[allow(dead_code)] // usado nos testes e pela física no Rust (marco 6)
     pub fn contains(&self, px: f64, py: f64) -> bool {
         px >= self.x && px < self.right() && py >= self.y && py < self.bottom()
     }

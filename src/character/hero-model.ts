@@ -14,11 +14,17 @@ import { JOINTS, type JointName, type Pose } from "./pose";
 /** Altura bruta do modelo antes de normalizar (topo da cabeça). */
 const RAW_HEIGHT = 1.065;
 
+/** Objetos de cena que aparecem só em certas animações. */
+export interface Props {
+  cup: boolean;
+}
+
 export interface HeroRig {
   /** Raiz: posição = deslocamento da pose; a rotação Y (direção) é aplicada por fora. */
   root: THREE.Group;
   joints: Record<JointName, THREE.Group>;
   applyPose(p: Pose): void;
+  setProps(p: Props): void;
   dispose(): void;
 }
 
@@ -203,6 +209,16 @@ export function buildHero(): HeroRig {
     j[`foot${side}`] = foot;
   }
 
+  // ---- copo d'água (só aparece ao beber), na mão direita
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.55 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.8 });
+  const cup = group("cup", 0, -0.045, 0.04);
+  cup.add(mesh(track(new THREE.CylinderGeometry(0.03, 0.024, 0.075, 18, 1, true)), cupMat, 0, 0, 0));
+  cup.add(mesh(track(new THREE.CylinderGeometry(0.026, 0.022, 0.045, 18)), waterMat, 0, -0.012, 0));
+  cup.rotation.x = Math.PI / 2; // de pé quando a mão está virada para a boca
+  cup.visible = false;
+  j.handR.add(cup);
+
   // Guarda as rotações de repouso: a pose é somada a elas.
   const rest = {} as Record<JointName, THREE.Euler>;
   for (const name of JOINTS) rest[name] = j[name].rotation.clone();
@@ -218,9 +234,14 @@ export function buildHero(): HeroRig {
         j[name].rotation.set(b.x + r[0], b.y + r[1], b.z + r[2]);
       }
     },
+    setProps(p: Props) {
+      cup.visible = p.cup;
+    },
     dispose() {
       for (const g of geos) g.dispose();
       for (const m of Object.values(pal)) m.dispose();
+      cupMat.dispose();
+      waterMat.dispose();
     },
   };
 }

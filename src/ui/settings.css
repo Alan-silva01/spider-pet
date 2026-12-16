@@ -38,3 +38,16 @@ section label + label { margin-top: 12px; }
 .row { display: flex; gap: 10px; align-items: center; }
 .row input[type="range"] { flex: 1; accent-color: var(--accent); }
 input[type="number"] { width: 90px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+.grid label + label { margin-top: 0; }
+section > label.check + label.check, section > label + .grid, section > .grid + label, section > .grid + fieldset, section > fieldset + label { margin-top: 12px; }
+input[type="time"], select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+input[type="number"] { width: 100%; }
+fieldset.days { border: 0; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+fieldset.days legend { font-size: 12px; color: var(--muted); margin-bottom: 6px; padding: 0; }
+fieldset.days label { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+fieldset.days label:has(input:checked) { border-color: var(--accent); color: var(--accent); }
+fieldset.days input { margin: 0; }
+.today .big { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
+.row.wrap { flex-wrap: wrap; }
+.later { opacity: 0.8; }

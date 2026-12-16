@@ -1,48 +1,89 @@
-// Janela de configurações (marco 1: campos básicos; marco 3 completa).
-// Cada mudança é enviada ao Rust, que valida, grava e avisa todas as janelas.
+// Janela de configurações. Cada campo tem `data-path` ("agua.intervaloMin") e é ligado
+// automaticamente à config. Toda mudança vai para o Rust, que valida, grava e avisa
+// todas as janelas (aplicação ao vivo).
 
 import "./ui/settings.css";
-import { configDirPath, getBootstrap, onConfigChanged, resetConfig, saveConfig, takeStartupWarning } from "./bridge";
-import type { Config } from "./config/types";
+import {
+  configDirPath, getBootstrap, getStats, onConfigChanged, onStatsChanged, openConfigDir, resetConfig, saveConfig,
+  setQuietUntil, takeStartupWarning,
+} from "./bridge";
+import type { Config, Stats } from "./config/types";
+import { dayKey } from "./reminders/scheduler";
+import { clockText } from "./reminders/template";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-
-const fields = {
-  usuarioNome: $<HTMLInputElement>("usuario-nome"),
-  personagemNome: $<HTMLInputElement>("personagem-nome"),
-  debug: $<HTMLInputElement>("debug"),
-  escala: $<HTMLInputElement>("personagem-escala"),
-  dormirApos: $<HTMLInputElement>("dormir-apos"),
-};
-const escalaValor = $<HTMLOutputElement>("escala-valor");
 const status = $<HTMLSpanElement>("status");
+const DAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 let current: Config;
 let timer: number | undefined;
 
+// ---------------------------------------------------------------- caminhos
+
+function getPath(obj: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], obj);
+}
+
+function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
+  const keys = path.split(".");
+  let o = obj;
+  for (const k of keys.slice(0, -1)) o = o[k] as Record<string, unknown>;
+  o[keys[keys.length - 1]] = value;
+}
+
+const inputs = () => Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-path]"));
+const dayGroups = () => Array.from(document.querySelectorAll<HTMLFieldSetElement>("[data-days]"));
+
+// ---------------------------------------------------------------- formulário
+
+function buildDayPickers(): void {
+  for (const fs of dayGroups()) {
+    DAY_NAMES.forEach((name, i) => {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = String(i);
+      label.append(box, name);
+      fs.append(label);
+      box.addEventListener("change", () => schedule(0));
+    });
+  }
+}
+
 function fill(c: Config): void {
   current = c;
-  // Não sobrescreve o campo que a pessoa está editando.
-  if (document.activeElement !== fields.usuarioNome) fields.usuarioNome.value = c.usuario.nome;
-  if (document.activeElement !== fields.personagemNome) fields.personagemNome.value = c.personagem.nome;
-  fields.debug.checked = c.debug;
-  fields.escala.value = String(c.personagem.escala);
-  escalaValor.textContent = `${Math.round(c.personagem.escala * 100)}%`;
-  if (document.activeElement !== fields.dormirApos) fields.dormirApos.value = String(c.personagem.dormirAposMin);
+  for (const el of inputs()) {
+    if (document.activeElement === el && el.type !== "checkbox" && el.type !== "range") continue; // não atrapalha quem digita
+    const v = getPath(c, el.dataset.path!);
+    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = Boolean(v);
+    else el.value = String(v ?? "");
+  }
+  for (const out of document.querySelectorAll<HTMLOutputElement>("output[data-for]")) {
+    out.textContent = `${Math.round(Number(getPath(c, out.dataset.for!)) * 100)}%`;
+  }
+  for (const fs of dayGroups()) {
+    const days = getPath(c, fs.dataset.days!) as number[];
+    fs.querySelectorAll<HTMLInputElement>("input").forEach((b) => (b.checked = days.includes(Number(b.value))));
+  }
 }
 
 function collect(): Config {
-  return {
-    ...current,
-    usuario: { ...current.usuario, nome: fields.usuarioNome.value },
-    personagem: {
-      ...current.personagem,
-      nome: fields.personagemNome.value,
-      escala: Number(fields.escala.value),
-      dormirAposMin: Math.round(Number(fields.dormirApos.value) || current.personagem.dormirAposMin),
-    },
-    debug: fields.debug.checked,
-  };
+  const c = structuredClone(current) as unknown as Record<string, unknown>;
+  for (const el of inputs()) {
+    const path = el.dataset.path!;
+    let value: unknown;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") value = el.checked;
+    else if (el instanceof HTMLInputElement && (el.type === "number" || el.type === "range")) {
+      const n = Number(el.value);
+      value = Number.isFinite(n) && el.value !== "" ? n : getPath(current, path);
+    } else value = el.value;
+    setPath(c, path, value);
+  }
+  for (const fs of dayGroups()) {
+    const days = Array.from(fs.querySelectorAll<HTMLInputElement>("input:checked")).map((b) => Number(b.value));
+    setPath(c, fs.dataset.days!, days);
+  }
+  return c as unknown as Config;
 }
 
 async function persist(): Promise<void> {
@@ -54,14 +95,35 @@ async function persist(): Promise<void> {
   }
 }
 
-/** Texto: espera a pessoa parar de digitar. Caixa de seleção: salva na hora. */
 function schedule(delayMs: number): void {
   window.clearTimeout(timer);
   status.textContent = "Salvando…";
   timer = window.setTimeout(persist, delayMs);
 }
 
+// ---------------------------------------------------------------- hoje
+
+function showToday(s: Stats): void {
+  const today = s.dias[dayKey(new Date())];
+  const cups = today?.copos ?? 0;
+  $<HTMLParagraphElement>("today-text").textContent = `${cups} de ${current.agua.metaCopos} copos de água`;
+  const quiet = $<HTMLButtonElement>("quiet");
+  const quietText = $<HTMLSpanElement>("quiet-text");
+  if (s.silencioAte && s.silencioAte > Date.now()) {
+    quiet.textContent = "Voltar a lembrar agora";
+    quiet.dataset.on = "1";
+    quietText.textContent = `Em silêncio até ${clockText(new Date(s.silencioAte))}.`;
+  } else {
+    quiet.textContent = "Me deixa em paz por 1h";
+    quiet.dataset.on = "";
+    quietText.textContent = "";
+  }
+}
+
+// ---------------------------------------------------------------- início
+
 async function start(): Promise<void> {
+  buildDayPickers();
   const boot = await getBootstrap();
   fill(boot.config);
   $<HTMLElement>("config-path").textContent = await configDirPath();
@@ -73,25 +135,38 @@ async function start(): Promise<void> {
     box.hidden = false;
   }
 
-  fields.usuarioNome.addEventListener("input", () => schedule(400));
-  fields.personagemNome.addEventListener("input", () => schedule(400));
-  fields.usuarioNome.addEventListener("blur", () => fill(current));
-  fields.personagemNome.addEventListener("blur", () => fill(current));
-  fields.debug.addEventListener("change", () => schedule(0));
-  fields.escala.addEventListener("input", () => {
-    escalaValor.textContent = `${Math.round(Number(fields.escala.value) * 100)}%`;
-    schedule(120);
-  });
-  fields.dormirApos.addEventListener("input", () => schedule(500));
-  fields.dormirApos.addEventListener("blur", () => fill(current));
+  for (const el of inputs()) {
+    const isText = el instanceof HTMLInputElement && (el.type === "text" || el.type === "number");
+    el.addEventListener(isText ? "input" : "change", () => schedule(isText ? 450 : 0));
+    if (el instanceof HTMLInputElement && el.type === "range") {
+      el.addEventListener("input", () => {
+        const out = document.querySelector<HTMLOutputElement>(`output[data-for="${el.dataset.path}"]`);
+        if (out) out.textContent = `${Math.round(Number(el.value) * 100)}%`;
+        schedule(120);
+      });
+    }
+    if (isText) el.addEventListener("blur", () => fill(current));
+  }
 
   $<HTMLButtonElement>("reset").addEventListener("click", async () => {
     if (!window.confirm("Voltar todas as configurações para o padrão?")) return;
     fill(await resetConfig());
     status.textContent = "Padrões restaurados.";
   });
+  $<HTMLButtonElement>("open-dir").addEventListener("click", () => {
+    openConfigDir().catch((e) => (status.textContent = `Não foi possível abrir: ${String(e)}`));
+  });
+  $<HTMLButtonElement>("quiet").addEventListener("click", async (e) => {
+    const on = (e.currentTarget as HTMLButtonElement).dataset.on === "1";
+    showToday(await setQuietUntil(on ? null : Date.now() + 60 * 60_000));
+  });
 
-  await onConfigChanged(fill);
+  showToday(await getStats(dayKey(new Date())));
+  await onStatsChanged(showToday);
+  await onConfigChanged((c) => {
+    fill(c);
+    void getStats(dayKey(new Date())).then(showToday);
+  });
 }
 
 start().catch((e) => {

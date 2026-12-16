@@ -194,3 +194,84 @@ export function sleepPose(t: number): Pose {
   p.joints.foreArmR = [-0.9, 0, 0.3];
   return p;
 }
+
+// ------------------------------------------------------------------ reações (marco 3)
+
+/** Acenando com a mão esquerda, olhando para você. */
+export function wavePose(t: number): Pose {
+  const p = idlePose(t);
+  p.joints.neck = [0, 0, 0];
+  p.joints.head = [0.05, 0, Math.sin(t * 2) * 0.06];
+  p.joints.upperArmL = [-0.2, 0, 2.5];
+  p.joints.foreArmL = [-0.25, 0, Math.sin(t * 9) * 0.45];
+  p.joints.handL = [0, 0, Math.sin(t * 9 - 0.6) * 0.25];
+  return p;
+}
+
+/** Bebendo: copo na mão direita, cabeça inclinando para trás aos goles. */
+export function drinkPose(t: number): Pose {
+  const p = idlePose(t);
+  const sip = 0.5 - 0.5 * Math.cos(Math.min(t, 2.6) * 2.4); // 0..1..0 a cada gole
+  p.joints.neck = [-0.1 * sip, 0, 0];
+  p.joints.head = [-0.35 * sip, 0, 0];
+  p.joints.chest = [-0.05 * sip, 0, 0];
+  p.joints.upperArmR = [-1.05 - 0.15 * sip, 0, -0.45];
+  p.joints.foreArmR = [-1.95, 0, 0.25];
+  p.joints.handR = [-0.3 - 0.5 * sip, 0, 0];
+  return p;
+}
+
+/** Comemorando: braços para cima e pulinhos. */
+export function celebratePose(t: number): Pose {
+  const p = zeroPose();
+  const hop = Math.abs(Math.sin(t * 7));
+  p.offset[1] = 0.045 * hop;
+  p.joints.spine = [-0.08, 0, 0];
+  p.joints.head = [-0.15, 0, Math.sin(t * 3.5) * 0.1];
+  p.joints.upperArmL = [-0.15, 0, 2.7 + hop * 0.15];
+  p.joints.upperArmR = [-0.15, 0, -2.7 - hop * 0.15];
+  p.joints.foreArmL = [-0.3, 0, 0];
+  p.joints.foreArmR = [-0.3, 0, 0];
+  p.joints.thighL = [-0.25 * (1 - hop), 0, 0.08];
+  p.joints.thighR = [-0.25 * (1 - hop), 0, -0.08];
+  p.joints.shinL = [0.5 * (1 - hop), 0, 0];
+  p.joints.shinR = [0.5 * (1 - hop), 0, 0];
+  p.joints.footL = [-0.2 * (1 - hop) + 0.3 * hop, 0, 0];
+  p.joints.footR = [-0.2 * (1 - hop) + 0.3 * hop, 0, 0];
+  return p;
+}
+
+/** Triste: ombros caídos, cabeça baixa. */
+export function sadPose(t: number): Pose {
+  const p = idlePose(t * 0.5);
+  p.offset[1] = -0.01;
+  p.joints.spine = [0.3, 0, 0];
+  p.joints.chest = [0.12, 0, 0];
+  p.joints.neck = [0.3, 0, 0];
+  p.joints.head = [0.35, Math.sin(t * 0.8) * 0.15, 0];
+  p.joints.upperArmL = [0.15, 0, 0.06];
+  p.joints.upperArmR = [0.15, 0, -0.06];
+  p.joints.foreArmL = [-0.1, 0, 0];
+  p.joints.foreArmR = [-0.1, 0, 0];
+  return p;
+}
+
+/** Alongando: braços esticados para cima, balançando de um lado para o outro. */
+export function stretchPose(t: number): Pose {
+  const p = zeroPose();
+  const sway = Math.sin(t * 1.4);
+  p.offset[1] = 0.012;
+  p.joints.hips = [0, 0, sway * 0.06];
+  p.joints.spine = [-0.12, 0, -sway * 0.18];
+  p.joints.chest = [-0.06, 0, -sway * 0.1];
+  p.joints.head = [-0.2, 0, 0];
+  p.joints.upperArmL = [0, 0, 2.95];
+  p.joints.upperArmR = [0, 0, -2.95];
+  p.joints.foreArmL = [0, 0, 0.2];
+  p.joints.foreArmR = [0, 0, -0.2];
+  p.joints.thighL = [0, 0, 0.08];
+  p.joints.thighR = [0, 0, -0.08];
+  p.joints.footL = [0.3, 0, -0.08];
+  p.joints.footR = [0.3, 0, 0.08];
+  return p;
+}

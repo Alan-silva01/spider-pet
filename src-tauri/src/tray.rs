@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 pub const SETTINGS_LABEL: &str = "settings";
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let cups = MenuItem::with_id(app, "cups", "Hoje: 0 copos", false, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pausar", true, None::<&str>)?;
     let sleep = MenuItem::with_id(app, "sleep", "Fazer ele dormir", true, None::<&str>)?;
     let drink = MenuItem::with_id(app, "drink", "Beber água agora", true, None::<&str>)?;
@@ -21,11 +22,13 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let sep0 = PredefinedMenuItem::separator(app)?;
 
-    let menu = Menu::with_items(app, &[&pause, &sleep, &sep1, &drink, &summary, &settings, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&cups, &sep0, &pause, &sleep, &sep1, &drink, &summary, &settings, &sep2, &quit])?;
 
     let pause_item = pause.clone();
     *app.state::<AppState>().sleep_item.lock().unwrap() = Some(sleep.clone());
+    *app.state::<AppState>().cups_item.lock().unwrap() = Some(cups.clone());
     let builder = TrayIconBuilder::with_id("main");
     // macOS: ícone monocromático "modelo"; o sistema pinta de claro ou escuro conforme o tema.
     #[cfg(target_os = "macos")]
@@ -63,6 +66,19 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// Mostra os copos do dia no menu, na dica do ícone e (macOS) ao lado do ícone.
+pub fn show_cups(app: &AppHandle, cups: u32, goal: u32) {
+    let state = app.state::<AppState>();
+    if let Some(item) = state.cups_item.lock().unwrap().as_ref() {
+        let _ = item.set_text(format!("Hoje: {cups} de {goal} copos de água"));
+    }
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(format!("Spider-Pet · {cups}/{goal} copos hoje")));
+        #[cfg(target_os = "macos")]
+        let _ = tray.set_title(Some(format!("{cups}/{goal}")));
+    }
 }
 
 /// Abre a janela de configurações (ou traz para a frente se já existir).

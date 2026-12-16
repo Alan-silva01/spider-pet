@@ -6,10 +6,13 @@
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
 import {
-  blendPoses, clonePose, fallPose, idlePose, landPose, locomotionPose, type Pose, sleepPose, smoothstep,
+  blendPoses, celebratePose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
+  sleepPose, smoothstep, stretchPose, wavePose,
 } from "./pose";
 
-export type AnimState = "idle" | "locomotion" | "fall" | "land" | "sleep";
+export type AnimState =
+  | "idle" | "locomotion" | "fall" | "land" | "sleep"
+  | "wave" | "drink" | "celebrate" | "sad" | "stretch";
 
 /** Tempo de transição ao ENTRAR em cada estado (s). Faixa pedida: 0,1 a 0,4 s. */
 export const FADE_IN: Record<AnimState, number> = {
@@ -18,6 +21,11 @@ export const FADE_IN: Record<AnimState, number> = {
   fall: 0.15,
   land: 0.1,
   sleep: 0.4,
+  wave: 0.25,
+  drink: 0.3,
+  celebrate: 0.2,
+  sad: 0.35,
+  stretch: 0.4,
 };
 
 /** Tempo mínimo em cada estado antes de aceitar outra troca (s). */
@@ -27,6 +35,11 @@ export const MIN_TIME: Record<AnimState, number> = {
   fall: 0,
   land: 0.35,
   sleep: 0.5,
+  wave: 0.3,
+  drink: 0.3,
+  celebrate: 0.3,
+  sad: 0.3,
+  stretch: 0.3,
 };
 
 export interface AnimParams {
@@ -92,6 +105,17 @@ export class Animator {
       }
       case "sleep":
         return sleepPose(this.clock);
+      // Reações usam o tempo no estado, para começarem sempre do mesmo jeito.
+      case "wave":
+        return wavePose(this.stateTime);
+      case "drink":
+        return drinkPose(this.stateTime);
+      case "celebrate":
+        return celebratePose(this.stateTime);
+      case "sad":
+        return sadPose(this.stateTime);
+      case "stretch":
+        return stretchPose(this.stateTime);
     }
   }
 }

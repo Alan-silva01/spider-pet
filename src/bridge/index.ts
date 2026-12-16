@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Bootstrap, Config, Layout, TrayAction } from "../config/types";
+import type { Bootstrap, Config, Layout, RectV, Stats, TrayAction, WaterAnswer } from "../config/types";
 import type { PetFrame } from "../renderer/frame";
 
 export const getBootstrap = () => invoke<Bootstrap>("get_bootstrap");
@@ -19,6 +19,25 @@ export function forwardErrors(): void {
   window.addEventListener("error", (e) => void frontendLog("error", `${e.message} @ ${e.filename}:${e.lineno}`));
   window.addEventListener("unhandledrejection", (e) => void frontendLog("error", `promessa rejeitada: ${String(e.reason)}`));
 }
+export const getStats = (day: string) => invoke<Stats>("get_stats", { day });
+export const recordWater = (day: string, ts: number, resposta: WaterAnswer) =>
+  invoke<Stats>("record_water", { day, ts, resposta });
+export const saveSchedule = (agenda: Record<string, number>, diarios: Record<string, string>) =>
+  invoke<void>("save_schedule", { agenda, diarios });
+export const setQuietUntil = (ts: number | null) => invoke<Stats>("set_quiet_until", { ts });
+export const setHitRegions = (rects: RectV[]) => invoke<void>("set_hit_regions", { rects });
+export const openConfigDir = () => invoke<void>("open_config_dir");
+export const onStatsChanged = (fn: (s: Stats) => void): Promise<UnlistenFn> =>
+  listen<Stats>("stats-changed", (e) => fn(e.payload));
+
+/** Clique num botão do balão, vindo de outra janela, vai para a principal (pet-0). */
+export interface BubbleAnswer {
+  key: string;
+  button: string;
+}
+export const sendBubbleAnswer = (a: BubbleAnswer) => emitTo("pet-0", "bubble-answer", a);
+export const onBubbleAnswer = (fn: (a: BubbleAnswer) => void): Promise<UnlistenFn> =>
+  listen<BubbleAnswer>("bubble-answer", (e) => fn(e.payload));
 export const userIdleSeconds = () => invoke<number>("user_idle_seconds");
 export const setSleepingLabel = (sleeping: boolean) => invoke<void>("set_sleeping_label", { sleeping });
 

@@ -17,6 +17,7 @@ import type { Config, Layout } from "../config/types";
 import { type Body, type BodyParams, defaultParams, Simulation, stepBody } from "../physics/body";
 import { World } from "../physics/world";
 import { BOX, BOX_H, BOX_W, type PetFrame } from "../renderer/frame";
+import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/director";
 import { Animator } from "./animator";
 import { Behavior } from "./behavior";
 
@@ -24,10 +25,11 @@ const BASE_HEIGHT_V = 160;
 const IDLE_CHECK_MS = 5000;
 /** Depois de adormecer, continua em FPS cheio por este tempo para a transição ficar suave. */
 const SLEEP_SETTLE_S = 1.2;
+const REMINDER_CHECK_MS = 1000;
 
 type SleepReason = "idle" | "tray" | null;
 
-export class PetController {
+export class PetController implements PetHooks {
   private world: World;
   private body: Body;
   private params: BodyParams;
@@ -45,6 +47,13 @@ export class PetController {
   private lastTick = 0;
   /** Monitores (≠ 0) que receberam o último quadro. */
   private remoteVisible = new Set<number>();
+  private reminderTimer: number | undefined;
+  private director: ReminderDirector | null = null;
+  /** Em interação (lembrete/reação): não passeia, fica de frente. */
+  private interacting = false;
+  private script: ScriptStep[] = [];
+  private scriptTime = 0;
+  private lastIdle = 0;
 
   constructor(
     layout: Layout,
@@ -75,12 +84,65 @@ export class PetController {
     this.lastTick = performance.now();
     this.schedule(0);
     this.idleTimer = window.setInterval(() => void this.checkIdle(), IDLE_CHECK_MS);
+    // Lembretes têm o próprio relógio: funcionam mesmo com o laço em 0 fps (dormindo).
+    this.reminderTimer = window.setInterval(() => this.director?.tick(), REMINDER_CHECK_MS);
   }
 
   stop(): void {
     this.running = false;
     window.clearTimeout(this.timer);
     window.clearInterval(this.idleTimer);
+    window.clearInterval(this.reminderTimer);
+  }
+
+  setDirector(d: ReminderDirector): void {
+    this.director = d;
+  }
+
+  // ---------------------------------------------------------------- PetHooks
+
+  canInterrupt(): boolean {
+    return this.running && this.body.grounded && this.anim.state !== "land" && !this.interacting;
+  }
+
+  beginInteraction(): void {
+    if (this.sleeping) this.wake();
+    this.interacting = true;
+    this.script = [];
+    this.wakeLoop();
+  }
+
+  play(steps: ScriptStep[]): void {
+    this.interacting = true;
+    this.script = [...steps];
+    this.scriptTime = 0;
+    if (this.script[0]) this.anim.request(this.script[0].anim, true);
+    this.wakeLoop();
+  }
+
+  endInteraction(): void {
+    this.interacting = false;
+    this.script = [];
+    this.behavior.rest(1);
+  }
+
+  userIdleSeconds(): number {
+    return this.lastIdle;
+  }
+
+  /** Avança a sequência de animações da reação. */
+  private advanceScript(dt: number): void {
+    if (this.script.length === 0) return;
+    this.scriptTime += dt;
+    if (this.scriptTime < this.script[0].seconds) return;
+    this.script.shift();
+    this.scriptTime = 0;
+    if (this.script[0]) {
+      this.anim.request(this.script[0].anim, true);
+    } else if (!this.director?.bubble()) {
+      // Acabou a reação e não há balão aberto: volta a passear.
+      this.endInteraction();
+    }
   }
 
   setLayout(layout: Layout): void {
@@ -118,7 +180,12 @@ export class PetController {
     this.anim.request("idle", true);
     this.behavior.rest(1.5);
     void setSleepingLabel(false).catch(() => {});
-    // Acorda o laço na hora, mesmo que estivesse em 1 fps.
+    this.wakeLoop();
+  }
+
+  /** Volta o laço ao FPS normal na hora (ele pode estar em 1 fps ou parado). */
+  private wakeLoop(): void {
+    if (!this.running) return;
     window.clearTimeout(this.timer);
     this.schedule(0);
   }
@@ -131,6 +198,8 @@ export class PetController {
     } catch {
       return;
     }
+    this.lastIdle = idle;
+    if (this.interacting) return;
     if (!this.sleeping && idle >= this.config.personagem.dormirAposMin * 60) this.sleep("idle");
     else if (this.sleepReason === "idle" && idle < 3) this.wake();
   }
@@ -153,6 +222,7 @@ export class PetController {
 
     this.sim.advance(dt, (fdt) => this.step(fdt));
     if (this.sleeping) this.sleepTime += dt;
+    this.advanceScript(Math.min(dt, 0.25));
 
     const pose = this.anim.update(Math.min(dt, 0.25), {
       speedH: Math.abs(this.body.vx) / this.heightV,
@@ -171,6 +241,8 @@ export class PetController {
       floorDist: floor === null ? 1e6 : Math.max(0, floor - this.body.y),
       sleeping: this.sleeping,
       anim: this.anim.state,
+      bubble: this.director?.bubble() ?? null,
+      props: { cup: this.script[0]?.cup === true },
     };
     this.dispatch(frame);
 
@@ -199,7 +271,7 @@ export class PetController {
   private step(dt: number): void {
     const b = this.body;
     let targetVx = 0;
-    if (!this.sleeping && this.anim.state !== "land") {
+    if (!this.sleeping && !this.interacting && this.anim.state !== "land") {
       const action = this.behavior.update(dt);
       targetVx = action.dir * action.speedH * this.heightV;
     }
@@ -222,6 +294,8 @@ export class PetController {
       if (b.vy > this.heightV * 0.5) this.anim.request("fall");
     } else if (this.sleeping) {
       this.anim.request("sleep");
+    } else if (this.script[0]) {
+      this.anim.request(this.script[0].anim);
     } else if (Math.abs(b.vx) > this.heightV * 0.05) {
       this.anim.request("locomotion");
     } else if (this.anim.state !== "land" || this.anim.stateTime > 0.45) {
@@ -233,7 +307,8 @@ export class PetController {
   private updateFacing(dt: number): void {
     const b = this.body;
     const moving = Math.abs(b.vx) > this.heightV * 0.05;
-    const target = this.sleeping ? b.dir * 0.5 : moving ? b.dir * 1.25 : b.dir * 0.4;
+    // Em interação, fica quase de frente para você.
+    const target = this.interacting ? b.dir * 0.2 : this.sleeping ? b.dir * 0.5 : moving ? b.dir * 1.25 : b.dir * 0.4;
     this.facing += (target - this.facing) * (1 - Math.exp(-dt * 8));
   }
 }

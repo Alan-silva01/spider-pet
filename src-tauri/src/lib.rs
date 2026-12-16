@@ -5,17 +5,23 @@
 //! - `monitors`: espaço virtual unificado e DPI;
 //! - `windows_manager`: uma janela transparente por monitor;
 //! - `tray`: bandeja do sistema;
-//! - `idle`: tempo ocioso do usuário (marco 2: ele dorme quando você para).
+//! - `idle`: tempo ocioso do usuário (marco 2: ele dorme quando você para);
+//! - `stats`: contador de copos e agenda dos lembretes (marco 3);
+//! - `cursor`: áreas clicáveis do balão (marco 3) e, no marco 4, mover o cursor.
 
 mod config;
+mod cursor;
 mod idle;
 mod monitors;
 mod state;
+mod stats;
 mod tray;
 mod windows_manager;
 
 use config::Config;
-use monitors::Layout;
+use monitors::{Layout, RectV};
+use stats::Stats;
+use std::collections::BTreeMap;
 use serde::Serialize;
 use state::AppState;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
@@ -103,10 +109,90 @@ fn frontend_log(window: WebviewWindow, level: String, message: String) {
     }
 }
 
+fn is_main_pet(window: &WebviewWindow) -> bool {
+    window.label() == windows_manager::pet_label(0)
+}
+
+/// Estatísticas + atualiza a bandeja com os copos do `day` (data local "AAAA-MM-DD").
+#[tauri::command]
+fn get_stats(app: AppHandle, state: State<'_, AppState>, day: String) -> Result<Stats, String> {
+    if !stats::is_valid_day(&day) {
+        return Err("data inválida".into());
+    }
+    let s = state.stats.lock().unwrap().clone();
+    tray::show_cups(&app, s.cups_on(&day), state.config.lock().unwrap().agua.meta_copos);
+    Ok(s)
+}
+
+/// Registra a resposta ao lembrete de água ("sim", "depois", "ignorado", "agora").
+#[tauri::command]
+fn record_water(app: AppHandle, state: State<'_, AppState>, day: String, ts: i64, resposta: String) -> Result<Stats, String> {
+    let snapshot = {
+        let mut s = state.stats.lock().unwrap();
+        s.record_water(&day, ts, &resposta)?;
+        stats::save(&state.config_dir, &s)?;
+        s.clone()
+    };
+    tray::show_cups(&app, snapshot.cups_on(&day), state.config.lock().unwrap().agua.meta_copos);
+    let _ = app.emit("stats-changed", &snapshot);
+    Ok(snapshot)
+}
+
+/// Agenda dos lembretes (último disparo de cada um). Só a janela principal grava.
+#[tauri::command]
+fn save_schedule(window: WebviewWindow, state: State<'_, AppState>, agenda: BTreeMap<String, i64>, diarios: BTreeMap<String, String>) -> Result<(), String> {
+    if !is_main_pet(&window) {
+        return Err("operação não permitida nesta janela".into());
+    }
+    let mut s = state.stats.lock().unwrap();
+    s.set_schedule(agenda, diarios);
+    stats::save(&state.config_dir, &s)
+}
+
+/// "Me deixa em paz por 1h" (ou `None` para cancelar).
+#[tauri::command]
+fn set_quiet_until(app: AppHandle, state: State<'_, AppState>, ts: Option<i64>) -> Result<Stats, String> {
+    let snapshot = {
+        let mut s = state.stats.lock().unwrap();
+        s.set_quiet_until(ts);
+        stats::save(&state.config_dir, &s)?;
+        s.clone()
+    };
+    let _ = app.emit("stats-changed", &snapshot);
+    Ok(snapshot)
+}
+
+/// Retângulos (em v) onde esta janela deve aceitar clique. Lista vazia = clique atravessa tudo.
+#[tauri::command]
+fn set_hit_regions(window: WebviewWindow, regions: State<'_, cursor::HitRegions>, rects: Vec<RectV>) -> Result<(), String> {
+    if windows_manager::monitor_id_from_label(window.label()).is_none() {
+        return Err("operação não permitida nesta janela".into());
+    }
+    regions.set(window.label(), cursor::sanitize_rects(rects)?);
+    Ok(())
+}
+
+/// Abre a pasta da configuração no Finder/Explorer. Caminho fixo do próprio app, nunca vindo do frontend.
+#[tauri::command]
+fn open_config_dir(window: WebviewWindow, state: State<'_, AppState>) -> Result<(), String> {
+    if window.label() != tray::SETTINGS_LABEL {
+        return Err("operação não permitida nesta janela".into());
+    }
+    let dir = state.config_dir.clone();
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let program = "xdg-open";
+    std::process::Command::new(program).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn apply_config(app: &AppHandle, state: &AppState, mut config: Config) -> Result<Config, String> {
     config.sanitize();
     config::save(&state.config_dir, &config)?;
     *state.config.lock().unwrap() = config.clone();
+    // A meta de copos pode ter mudado: o frontend pede a bandeja de novo com a data local.
     let _ = app.emit("config-changed", &config);
     Ok(config)
 }
@@ -124,7 +210,13 @@ pub fn run() {
             reset_config,
             user_idle_seconds,
             set_sleeping_label,
-            frontend_log
+            frontend_log,
+            get_stats,
+            record_water,
+            save_schedule,
+            set_quiet_until,
+            set_hit_regions,
+            open_config_dir
         ])
         .setup(|app| {
             // macOS: app de bandeja, sem ícone no Dock e sem roubar o menu do app ativo.
@@ -137,12 +229,15 @@ pub fn run() {
                 log::warn!("{w}");
             }
             log::info!("config em {}", config_dir.display());
-            app.manage(AppState::new(loaded.config, config_dir, loaded.warning));
+            let stats = stats::load(&config_dir);
+            app.manage(AppState::new(loaded.config, config_dir, loaded.warning, stats));
+            app.manage(cursor::HitRegions::default());
 
             let handle = app.handle().clone();
             tray::setup_tray(&handle)?;
             windows_manager::rebuild_pet_windows(&handle);
-            windows_manager::spawn_monitor_watcher(handle);
+            windows_manager::spawn_monitor_watcher(handle.clone());
+            cursor::spawn_hit_test(handle);
             Ok(())
         })
         .build(tauri::generate_context!())

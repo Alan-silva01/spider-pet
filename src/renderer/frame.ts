@@ -1,7 +1,21 @@
 // Quadro do personagem: o que a janela principal (pet-0) calcula e envia para todas
 // as janelas desenharem. Tudo em unidades virtuais (v), exceto a pose (unidades do modelo).
 
+import type { Props } from "../character/hero-model";
 import type { Pose } from "../character/pose";
+
+export interface BubbleButton {
+  id: string;
+  label: string;
+  primary: boolean;
+}
+
+/** Balão de diálogo. `key` muda a cada balão novo (evita responder a um que já fechou). */
+export interface BubbleData {
+  key: string;
+  text: string;
+  buttons: BubbleButton[];
+}
 
 export interface PetFrame {
   seq: number;
@@ -18,6 +32,8 @@ export interface PetFrame {
   sleeping: boolean;
   /** Estado de animação, para depuração. */
   anim: string;
+  bubble: BubbleData | null;
+  props: Props;
 }
 
 /**

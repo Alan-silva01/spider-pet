@@ -63,6 +63,10 @@ pub struct Agua {
     pub fim: String,
     pub puxar_cursor: bool,
     pub mensagem: String,
+    /// Dias da semana ativos (0 = domingo ... 6 = sábado).
+    pub dias: Vec<u8>,
+    /// Minutos de soneca ao responder "Depois".
+    pub soneca_min: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -71,14 +75,24 @@ pub struct Almoco {
     pub ativo: bool,
     pub hora: String,
     pub mensagem: String,
+    pub dias: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Pausas {
+    /// Regra 20-20-20: a cada 20 min, olhar para longe por 20 s.
     pub olhos2020: bool,
+    /// Alongar a cada N minutos (0 = desligado).
     pub alongar_min: u32,
     pub postura: bool,
+    pub postura_min: u32,
+    pub inicio: String,
+    pub fim: String,
+    pub dias: Vec<u8>,
+    /// Lembrete opcional de "hora de dormir".
+    pub dormir: bool,
+    pub hora_dormir: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -157,19 +171,31 @@ impl Default for Agua {
             fim: "20:00".into(),
             puxar_cursor: true,
             mensagem: "Bebeu água, {nome}?".into(),
+            dias: vec![0, 1, 2, 3, 4, 5, 6],
+            soneca_min: 15,
         }
     }
 }
 
 impl Default for Almoco {
     fn default() -> Self {
-        Self { ativo: true, hora: "12:00".into(), mensagem: "Hora do almoço, {nome}!".into() }
+        Self { ativo: true, hora: "12:00".into(), mensagem: "Hora do almoço, {nome}!".into(), dias: vec![1, 2, 3, 4, 5] }
     }
 }
 
 impl Default for Pausas {
     fn default() -> Self {
-        Self { olhos2020: true, alongar_min: 50, postura: true }
+        Self {
+            olhos2020: true,
+            alongar_min: 50,
+            postura: true,
+            postura_min: 45,
+            inicio: "08:00".into(),
+            fim: "20:00".into(),
+            dias: vec![1, 2, 3, 4, 5],
+            dormir: false,
+            hora_dormir: "23:00".into(),
+        }
     }
 }
 
@@ -233,6 +259,14 @@ fn clamp_f64(v: f64, min: f64, max: f64, fallback: f64) -> f64 {
     if v.is_finite() { v.clamp(min, max) } else { fallback }
 }
 
+/// Dias da semana: só 0..=6, sem repetição, em ordem.
+fn clean_days(days: &[u8]) -> Vec<u8> {
+    let mut v: Vec<u8> = days.iter().copied().filter(|d| *d <= 6).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 fn valid_time_or(s: &str, fallback: &str) -> String {
     if is_valid_hhmm(s) { s.to_string() } else { fallback.to_string() }
 }
@@ -265,11 +299,22 @@ impl Config {
         self.agua.inicio = valid_time_or(&self.agua.inicio, &d.agua.inicio);
         self.agua.fim = valid_time_or(&self.agua.fim, &d.agua.fim);
         self.agua.mensagem = clean_text(&self.agua.mensagem, 120, &d.agua.mensagem);
+        self.agua.dias = clean_days(&self.agua.dias);
+        self.agua.soneca_min = clamp_u32(self.agua.soneca_min, 1, 240);
 
         self.almoco.hora = valid_time_or(&self.almoco.hora, &d.almoco.hora);
         self.almoco.mensagem = clean_text(&self.almoco.mensagem, 120, &d.almoco.mensagem);
+        self.almoco.dias = clean_days(&self.almoco.dias);
 
-        self.pausas.alongar_min = clamp_u32(self.pausas.alongar_min, 10, 240);
+        // 0 desliga o alongamento; senão, entre 10 e 240 min.
+        if self.pausas.alongar_min != 0 {
+            self.pausas.alongar_min = clamp_u32(self.pausas.alongar_min, 10, 240);
+        }
+        self.pausas.postura_min = clamp_u32(self.pausas.postura_min, 10, 240);
+        self.pausas.inicio = valid_time_or(&self.pausas.inicio, &d.pausas.inicio);
+        self.pausas.fim = valid_time_or(&self.pausas.fim, &d.pausas.fim);
+        self.pausas.dias = clean_days(&self.pausas.dias);
+        self.pausas.hora_dormir = valid_time_or(&self.pausas.hora_dormir, &d.pausas.hora_dormir);
 
         self.fisica.gravidade = clamp_f64(self.fisica.gravidade, 200.0, 6000.0, d.fisica.gravidade);
         self.fisica.taxa_janelas_hz = clamp_u32(self.fisica.taxa_janelas_hz, 5, 30);
@@ -481,6 +526,13 @@ mod tests {
         let long = "x".repeat(100);
         let c = parse(&format!(r#"{{"usuario":{{"nome":"{long}"}}}}"#)).unwrap();
         assert_eq!(c.usuario.nome.chars().count(), 40);
+    }
+
+    #[test]
+    fn days_are_cleaned() {
+        let c = parse(r#"{"agua":{"dias":[6,1,1,9,0]},"pausas":{"alongarMin":0}}"#).unwrap();
+        assert_eq!(c.agua.dias, vec![0, 1, 6]);
+        assert_eq!(c.pausas.alongar_min, 0, "0 desliga e não pode virar 10");
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use crate::config::Config;
 use crate::monitors::{Layout, RawMonitor};
+use crate::stats::Stats;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -17,10 +18,14 @@ pub struct AppState {
     paused: AtomicBool,
     /// Item "Fazer ele dormir / Acordar" da bandeja, para trocar o texto.
     pub sleep_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
+    /// Item "Hoje: N de M copos" da bandeja.
+    pub cups_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
+    /// Contador de copos e agenda dos lembretes (stats.json).
+    pub stats: Mutex<Stats>,
 }
 
 impl AppState {
-    pub fn new(config: Config, config_dir: PathBuf, warning: Option<String>) -> Self {
+    pub fn new(config: Config, config_dir: PathBuf, warning: Option<String>, stats: Stats) -> Self {
         Self {
             config: Mutex::new(config),
             config_dir,
@@ -29,6 +34,8 @@ impl AppState {
             startup_warning: Mutex::new(warning),
             paused: AtomicBool::new(false),
             sleep_item: Mutex::new(None),
+            cups_item: Mutex::new(None),
+            stats: Mutex::new(stats),
         }
     }
 

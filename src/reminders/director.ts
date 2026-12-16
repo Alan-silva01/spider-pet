@@ -1,0 +1,268 @@
+// Diretor dos lembretes: liga o agendador ao personagem e ao contador de copos.
+//
+// Fluxo de um lembrete:
+//   1. o agendador diz que venceu → o personagem para, vira para você e acena;
+//   2. o balão aparece com o texto (variáveis preenchidas a cada quadro, então mudar
+//      o nome nas configurações muda a frase na hora) e os botões;
+//   3. você clica → a resposta é registrada (água vai para o contador) e ele reage
+//      (bebe e comemora, fica triste, alonga...);
+//   4. sem resposta em 3 min → "ignorado", soneca e o balão some.
+//
+// O app NUNCA clica sozinho: só o seu clique confirma.
+
+import { getStats, recordWater, saveSchedule } from "../bridge";
+import type { Config, Stats, WaterAnswer } from "../config/types";
+import type { AnimState } from "../character/animator";
+import type { BubbleButton, BubbleData } from "../renderer/frame";
+import {
+  dayKey, dueReminder, markDailyDone, markShown, newSchedState, type ReminderId, type SchedState, snooze,
+} from "./scheduler";
+import { clockText, fillTemplate } from "./template";
+
+export const ANSWER_TIMEOUT_MS = 3 * 60_000;
+const SUMMARY_MS = 12_000;
+/** Lembretes só aparecem se você mexeu no computador nos últimos 2 min. */
+const USER_PRESENT_S = 120;
+
+export interface ScriptStep {
+  anim: AnimState;
+  seconds: number;
+  cup?: boolean;
+}
+
+/** O que o diretor precisa do personagem. */
+export interface PetHooks {
+  /** Pode parar para mostrar um lembrete agora? (no chão, sem pouso em andamento) */
+  canInterrupt(): boolean;
+  /** Para de andar e fica de frente; acorda se estiver dormindo pela bandeja. */
+  beginInteraction(): void;
+  /** Toca uma sequência de animações e depois volta ao normal. */
+  play(steps: ScriptStep[]): void;
+  /** Encerra a interação (volta a passear). */
+  endInteraction(): void;
+  /** Segundos sem mouse/teclado (última leitura). */
+  userIdleSeconds(): number;
+}
+
+type ButtonId = "sim" | "depois" | "ok" | "feito" | "bora";
+
+interface Active {
+  id: ReminderId | "resumo";
+  key: string;
+  shownAt: number;
+}
+
+const B = (id: ButtonId, label: string, primary = false): BubbleButton => ({ id, label, primary });
+
+const FIXED_TEXT: Record<Exclude<ReminderId, "agua" | "almoco">, string> = {
+  olhos: "Descansa a vista, {nome}: olha para algo bem longe por 20 segundos.",
+  alongar: "Hora de alongar, {nome}! Levanta um pouquinho.",
+  postura: "Postura, {nome}! Costas retas, ombros relaxados.",
+  dormir: "Já são {hora}, {nome}. Que tal ir dormir?",
+};
+
+const BUTTONS: Record<ReminderId | "resumo", BubbleButton[]> = {
+  agua: [B("sim", "Sim", true), B("depois", "Depois")],
+  almoco: [B("bora", "Bora!", true), B("depois", "Depois")],
+  olhos: [B("feito", "Feito", true)],
+  alongar: [B("feito", "Feito", true), B("depois", "Depois")],
+  postura: [B("ok", "Ok", true)],
+  dormir: [B("ok", "Ok", true), B("depois", "Depois")],
+  resumo: [B("ok", "Ok", true)],
+};
+
+export class ReminderDirector {
+  private sched: SchedState;
+  private stats: Stats;
+  private active: Active | null = null;
+  private seq = 0;
+  private today: string;
+
+  constructor(
+    private readonly pet: PetHooks,
+    private config: Config,
+    stats: Stats,
+    private readonly clock: () => Date = () => new Date(),
+  ) {
+    const now = this.clock();
+    this.today = dayKey(now);
+    this.stats = stats;
+    this.sched = newSchedState(now.getTime());
+    this.sched.agenda = { ...(stats.agenda as SchedState["agenda"]) };
+    this.sched.diarios = { ...(stats.diarios as SchedState["diarios"]) };
+    this.sched.silencioAte = stats.silencioAte;
+  }
+
+  setConfig(c: Config): void {
+    this.config = c;
+  }
+
+  setStats(s: Stats): void {
+    this.stats = s;
+    this.sched.silencioAte = s.silencioAte;
+  }
+
+  get cupsToday(): number {
+    return this.stats.dias[this.today]?.copos ?? 0;
+  }
+
+  /** Chamado ~1 vez por segundo pelo controlador. */
+  tick(): void {
+    const now = this.clock();
+    const t = now.getTime();
+
+    // Virou o dia: zera o contador mostrado na bandeja.
+    const day = dayKey(now);
+    if (day !== this.today) {
+      this.today = day;
+      void getStats(day).then((s) => this.setStats(s)).catch(() => {});
+    }
+
+    if (this.active) {
+      const limit = this.active.id === "resumo" ? SUMMARY_MS : ANSWER_TIMEOUT_MS;
+      if (t - this.active.shownAt > limit) this.timeout();
+      return;
+    }
+
+    if (this.pet.userIdleSeconds() > USER_PRESENT_S) return; // você não está aí
+    if (!this.pet.canInterrupt()) return;
+    const id = dueReminder(now, this.config, this.sched);
+    if (id) this.show(id);
+  }
+
+  /** Bandeja → "Beber água agora": conta um copo e ele bebe junto. */
+  drinkNow(): void {
+    this.close();
+    markShown(this.sched, "agua", this.clock().getTime()); // reinicia o intervalo da água
+    this.persistSchedule();
+    this.record("agora");
+    this.pet.beginInteraction();
+    this.pet.play([
+      { anim: "drink", seconds: 2.6, cup: true },
+      { anim: "celebrate", seconds: 1.3 },
+    ]);
+  }
+
+  /** Bandeja → "Resumo do dia". */
+  summary(): void {
+    this.close();
+    this.pet.beginInteraction();
+    this.active = { id: "resumo", key: `r${++this.seq}`, shownAt: this.clock().getTime() };
+    this.pet.play([{ anim: "wave", seconds: 1.8 }, { anim: "idle", seconds: 600 }]);
+  }
+
+  /** Balão atual, com o texto preenchido agora (nome, copos e hora sempre atuais). */
+  bubble(): BubbleData | null {
+    if (!this.active) return null;
+    const { id, key } = this.active;
+    return { key, text: this.text(id), buttons: BUTTONS[id] };
+  }
+
+  /** Clique num botão do balão (`key` evita responder a um balão que já fechou). */
+  answer(key: string, button: string): void {
+    const a = this.active;
+    if (!a || a.key !== key) return;
+    const now = this.clock();
+    const t = now.getTime();
+    this.active = null;
+
+    switch (a.id) {
+      case "agua":
+        if (button === "sim") {
+          this.record("sim");
+          this.pet.play([{ anim: "drink", seconds: 2.6, cup: true }, { anim: "celebrate", seconds: 1.3 }]);
+        } else {
+          this.record("depois");
+          snooze(this.sched, "agua", t, this.config.agua.sonecaMin);
+          this.pet.play([{ anim: "sad", seconds: 1.6 }]);
+        }
+        break;
+      case "almoco":
+      case "dormir":
+        if (button === "depois") {
+          snooze(this.sched, a.id, t, 15);
+          this.pet.play([{ anim: "sad", seconds: 1.2 }]);
+        } else {
+          markDailyDone(this.sched, a.id, now);
+          this.pet.play([{ anim: a.id === "almoco" ? "celebrate" : "wave", seconds: 1.5 }]);
+        }
+        break;
+      case "alongar":
+        if (button === "depois") {
+          snooze(this.sched, "alongar", t, 10);
+          this.pet.play([{ anim: "sad", seconds: 1.2 }]);
+        } else {
+          this.pet.play([{ anim: "stretch", seconds: 3.5 }]);
+        }
+        break;
+      default:
+        this.pet.play([{ anim: "wave", seconds: 0.8 }]);
+    }
+    this.persistSchedule();
+  }
+
+  private show(id: ReminderId): void {
+    const t = this.clock().getTime();
+    markShown(this.sched, id, t);
+    this.persistSchedule();
+    this.active = { id, key: `${id}-${++this.seq}`, shownAt: t };
+    this.pet.beginInteraction();
+    // Acena para chamar a atenção e fica olhando para você até a resposta.
+    this.pet.play([{ anim: "wave", seconds: 2.4 }, { anim: "idle", seconds: ANSWER_TIMEOUT_MS / 1000 }]);
+  }
+
+  private timeout(): void {
+    const a = this.active!;
+    const t = this.clock().getTime();
+    this.active = null;
+    if (a.id === "agua") {
+      this.record("ignorado");
+      snooze(this.sched, "agua", t, this.config.agua.sonecaMin);
+    } else if (a.id === "almoco" || a.id === "dormir") {
+      snooze(this.sched, a.id, t, 15);
+    }
+    this.persistSchedule();
+    this.pet.endInteraction();
+  }
+
+  /** Fecha o balão aberto sem resposta (usado por ações da bandeja). */
+  private close(): void {
+    if (this.active && this.active.id !== "resumo") {
+      // Lembrete interrompido pela bandeja: volta a valer daqui a pouco.
+      if (this.active.id !== "agua") snooze(this.sched, this.active.id, this.clock().getTime(), 5);
+    }
+    this.active = null;
+  }
+
+  private text(id: ReminderId | "resumo"): string {
+    const now = this.clock();
+    const vars = { nome: this.config.usuario.nome, copos: this.cupsToday, meta: this.config.agua.metaCopos, hora: clockText(now) };
+    switch (id) {
+      case "agua":
+        return fillTemplate(this.config.agua.mensagem, vars);
+      case "almoco":
+        return fillTemplate(this.config.almoco.mensagem, vars);
+      case "resumo": {
+        const last = [...(this.stats.dias[this.today]?.respostas ?? [])].reverse().find((r) => r.resposta === "sim" || r.resposta === "agora");
+        const tail = last ? ` O último foi às ${clockText(new Date(last.ts))}.` : "";
+        return fillTemplate(`Hoje: {copos} de {meta} copos de água, {nome}.${tail}`, vars);
+      }
+      default:
+        return fillTemplate(FIXED_TEXT[id], vars);
+    }
+  }
+
+  private record(resposta: WaterAnswer): void {
+    const now = this.clock();
+    // Atualiza na hora (otimista) e confirma com o que o Rust gravou.
+    const day = dayKey(now);
+    const d = (this.stats.dias[day] ??= { copos: 0, respostas: [] });
+    if (resposta === "sim" || resposta === "agora") d.copos++;
+    d.respostas.push({ ts: now.getTime(), resposta });
+    void recordWater(day, now.getTime(), resposta).then((s) => this.setStats(s)).catch(() => {});
+  }
+
+  private persistSchedule(): void {
+    void saveSchedule(this.sched.agenda, this.sched.diarios).catch(() => {});
+  }
+}

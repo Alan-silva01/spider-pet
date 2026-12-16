@@ -10,6 +10,8 @@
 │ windows_manager  1 janela transparente por monitor + vigia (2 s)   │
 │ tray.rs          bandeja e janela de configurações                 │
 │ idle.rs          segundos sem mouse/teclado (só o tempo)           │
+│ stats.rs         stats.json: copos por dia, agenda dos lembretes   │
+│ cursor.rs        posição do cursor; áreas clicáveis do balão       │
 │ state.rs         estado compartilhado (config, layout, pausa)      │
 └───────────────▲───────────────────────────────┬───────────────────┘
         invoke  │                               │ eventos
@@ -23,7 +25,9 @@
 │ character/   pose, animador (crossfade), comportamento, modelo,    │
 │              controlador (só na janela pet-0)                      │
 │ renderer/    canvas pequeno por janela, câmera ortográfica, luz    │
-│ reminders/ ai/   (próximos marcos)                                 │
+│ reminders/   agendador (puro), diretor (balão + reações + copos)   │
+│ ui/bubble    balão de diálogo e área clicável                      │
+│ ai/          (marco 8)                                             │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -87,6 +91,27 @@ As animações são procedurais (`src/character/pose.ts`): `idle`, `locomotion` 
 
 Trocar por um .glb do Mixamo (marco 7) troca só `hero-model.ts` e a origem das poses; física, controlador e janelas não mudam.
 
+## Lembretes (marco 3)
+
+```
+ a cada 1 s (pet-0)                                    clique no botão
+ ReminderDirector.tick ─► dueReminder(agora, config, agenda)        │
+        │ venceu                                                    ▼
+        ▼                                               director.answer(key, botão)
+ personagem para, acena ─► frame.bubble ─► BubbleView (janela onde está a cabeça)
+                                              │ set_hit_regions(retângulo em v)
+                                              ▼
+                              Rust (cursor.rs): ~30×/s lê o cursor; dentro do
+                              retângulo → a janela aceita clique; fora → atravessa
+```
+
+- **Agendador** (`src/reminders/scheduler.ts`, funções puras): lembretes de intervalo (água, olhos 20-20-20, alongar, postura) e diários (almoço, hora de dormir). Janela de horário (pode atravessar a meia-noite), dias da semana, soneca, "me deixa em paz", 2 min entre lembretes, nada nos primeiros 90 s do app, diários só até 2 h depois da hora. Prioridade: almoço, dormir, água, alongar, olhos, postura.
+- Só lembra se você mexeu no computador nos últimos 2 min (se você saiu, ele espera).
+- **Textos** com `{nome}`, `{copos}`, `{meta}`, `{hora}` são preenchidos a cada quadro: mudar o nome nas configurações muda a frase do balão aberto na hora.
+- **Respostas**: água "Sim" conta um copo (bebe com um copo na mão e comemora); "Depois" adia por `agua.sonecaMin` (fica triste); sem resposta em 3 min conta como "ignorado". Tudo vai para o `stats.json` com data e hora.
+- **Clique só no balão**: o cursor em v = posição física do Tauri ÷ escala do monitor principal (nos dois sistemas). O balão registra seu retângulo; a thread `hit-test` liga e desliga `set_ignore_cursor_events` da janela.
+- Clique num balão de outro monitor: a janela envia `bubble-answer` para a pet-0, que decide. Cada balão tem uma `key`: resposta a um balão que já fechou é ignorada.
+
 ## Configuração
 
 1. lê o JSON cru → 2. `migrate` (versões antigas → atual) → 3. desserializa com padrões nos campos ausentes → 4. `sanitize` corrige faixas (intervalos, horários `HH:MM`, textos sem caracteres de controle, caminho do modelo só dentro de `assets/`).
@@ -106,6 +131,12 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `user_idle_seconds` | todas | segundos sem mouse/teclado (nunca o conteúdo) |
 | `set_sleeping_label` | só `pet-0` | troca o texto "Fazer ele dormir"/"Acordar" na bandeja |
 | `frontend_log` | todas | repassa erros do JavaScript para o log do terminal (até 500 caracteres) |
+| `get_stats(day)` | todas | copos e agenda; atualiza a bandeja com os copos do dia |
+| `record_water(day, ts, resposta)` | todas | registra "sim", "depois", "ignorado" ou "agora"; valida data, hora e resposta |
+| `save_schedule` | só `pet-0` | último disparo de cada lembrete (só nomes conhecidos) |
+| `set_quiet_until(ts)` | todas | "me deixa em paz" até `ts` (ou cancela) |
+| `set_hit_regions(rects)` | só `pet-*` | até 8 retângulos em v onde a janela aceita clique |
+| `open_config_dir` | só `settings` | abre a pasta da config no Finder/Explorer (caminho fixo do app) |
 
 | Evento | Carga | Quando |
 |---|---|---|
@@ -114,6 +145,8 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `pet-paused` | `bool` | Pausar/Retomar na bandeja |
 | `tray-action` | `"sleep-toggle" \| "drink-now" \| "summary"` | itens da bandeja (dormir no marco 2; água e resumo no 3) |
 | `pet-frame` | `PetFrame` | pet-0 → janela de outro monitor, só quando o corpo encosta nele |
+| `bubble-answer` | `{ key, button }` | janela de outro monitor → pet-0 |
+| `stats-changed` | `Stats` | copo registrado ou silêncio mudou |
 
 ## Segurança (estado no marco 1)
 

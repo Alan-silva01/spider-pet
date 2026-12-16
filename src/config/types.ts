@@ -13,9 +13,23 @@ export interface Config {
     fim: string;
     puxarCursor: boolean;
     mensagem: string;
+    /** 0 = domingo ... 6 = sábado */
+    dias: number[];
+    sonecaMin: number;
   };
-  almoco: { ativo: boolean; hora: string; mensagem: string };
-  pausas: { olhos2020: boolean; alongarMin: number; postura: boolean };
+  almoco: { ativo: boolean; hora: string; mensagem: string; dias: number[] };
+  pausas: {
+    olhos2020: boolean;
+    /** 0 = desligado */
+    alongarMin: number;
+    postura: boolean;
+    posturaMin: number;
+    inicio: string;
+    fim: string;
+    dias: number[];
+    dormir: boolean;
+    horaDormir: string;
+  };
   fisica: { gravidade: number; colidirJanelas: boolean; taxaJanelasHz: number; ocultarEmTelaCheia: boolean };
   desempenho: { fpsMax: number; fpsDormindo: number; qualidade: "baixa" | "media" | "alta" };
   sistema: { iniciarComSistema: boolean; atalhoCancelar: string };
@@ -61,3 +75,13 @@ export interface Bootstrap {
 }
 
 export type TrayAction = "sleep-toggle" | "drink-now" | "summary";
+
+/** Espelho de `src-tauri/src/stats.rs`. */
+export interface Stats {
+  dias: Record<string, { copos: number; respostas: { ts: number; resposta: string }[] }>;
+  agenda: Record<string, number>;
+  diarios: Record<string, string>;
+  silencioAte: number | null;
+}
+
+export type WaterAnswer = "sim" | "depois" | "ignorado" | "agora";
