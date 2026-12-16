@@ -40,8 +40,11 @@
 | dance | Dancing Twerk | 0,2 a 4,2 s | ação rara do comportamento |
 | climb | Climbing Ladder | todo | no Mixamo vem virado meia-volta (`turn` desfaz); no app fica **de perfil, olhando para a borda da tela**, a 0,24 h dela (a mão encosta na borda); sobe 0,32 h/s |
 | swing (pendurado) | Hanging Idle | 0 a 2 s | corpo girado no quadril pela corda |
+| web_shoot (lançar a teia) | Goalie Throw | 1,0 a 2,3 s, 1,3× mais rápido | de perfil para o alvo; alvo à esquerda → espelhado; tronco inclina para trás em alvo alto; a teia sai em `releaseS` (0,65 s do clipe) |
 
-Continuam procedurais (`pose.ts`): `web_shoot` e `pull` (o braço precisa **mirar** no alvo) e os que não têm clipe. Se o JSON não tiver um clipe, o animador usa a pose procedural.
+Continua procedural (`pose.ts`): `pull` (segurar e puxar o cursor, o braço **mira** no cursor) e os que não têm clipe.
+
+**A teia sai da mão de verdade**: `hand-probe.ts` monta uma cópia do esqueleto (sem desenhar), aplica a pose e a direção do quadro e mede onde as mãos estão. Pendurado, o fio sai do meio das duas mãos; lançando, da mão que arremessa; puxando, da mão mais perto do cursor. Se o JSON não tiver um clipe, o animador usa a pose procedural.
 
 ## Estados internos e sugestões (referência)
 

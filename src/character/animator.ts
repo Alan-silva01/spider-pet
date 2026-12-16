@@ -5,7 +5,7 @@
 // pose do estado novo ao longo de `fade` segundos (smoothstep). Isso dá a mesma
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
-import { clip, type ClipName, sampleClip } from "./clips";
+import { clip, type ClipName, mirrorPose, sampleClip, THROW_RATE } from "./clips";
 import {
   type Aim, blendPoses, celebratePose, climbPose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
   sleepPose, smoothstep, stretchPose, wavePose,
@@ -184,8 +184,23 @@ export class Animator {
         }
         return p;
       }
+      case "web_shoot": {
+        // Arremesso por cima do ombro (Goalie Throw). O corpo fica de perfil para o alvo
+        // (o controlador vira); alvo à esquerda → espelha, para lançar com a mão da frente.
+        const c = clip("throw");
+        if (!c) return null;
+        const aim = params.aim ?? { angle: 2.4, side: "L" as const };
+        const raw = sampleClip(c, t * THROW_RATE);
+        const p = aim.side === "L" ? raw : mirrorPose(raw);
+        // Alvo alto: inclina o tronco para trás (no perfil, o eixo X do corpo é o da tela).
+        const up = Math.max(-0.5, Math.min(1.1, Math.abs(aim.angle) - Math.PI / 2));
+        p.joints.spine = [p.joints.spine[0] + 0.18 * up, p.joints.spine[1], p.joints.spine[2]];
+        p.joints.chest = [p.joints.chest[0] + 0.18 * up, p.joints.chest[1], p.joints.chest[2]];
+        p.joints.neck = [p.joints.neck[0] + 0.2 * up, p.joints.neck[1], p.joints.neck[2]];
+        return p;
+      }
       default:
-        return null; // web_shoot e pull: precisam mirar no alvo (procedural)
+        return null; // pull: segura e puxa mirando no cursor (procedural)
     }
   }
 

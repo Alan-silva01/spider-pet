@@ -77,7 +77,7 @@ Se o monitor onde ele estava é desplugado, ele reaparece caindo do alto do moni
 ```
 
 1. **Plano** (`planSwing`): destino a pelo menos 3 h. Âncora no meio do caminho, 0,05 h abaixo do topo da área útil (`World.ceilingAbove`). Comprimento máximo da corda = **chão mais alto ao longo do caminho** − âncora − 0,25 h. Assim o arco nunca desce para uma área que não é tela (entre monitores de alturas diferentes).
-2. **Lançar** (0,25 s): braço aponta para a âncora; o fio cresce da mão até ela.
+2. **Lançar**: de perfil para a âncora, faz o arremesso por cima do ombro (clipe "Goalie Throw" do Mixamo, 1,3× mais rápido, ≈ 0,5 s até soltar); na hora em que a mão solta, o fio cresce da mão até a âncora (0,25 s). Sem o clipe, braço aponta para a âncora e lança na hora.
 3. **Pular**: vy = −3,2 h/s, vx = 2,2 h/s na direção do destino; a corda prende com o comprimento do momento.
 4. **Pêndulo** (`applyRope`): depois de cada passo, se o pé passou do comprimento, volta para o círculo e perde só a componente da velocidade que esticaria a corda. Amortecimento de 4% por segundo.
 5. **Encurtar**: primeiro a 1,6 h/s até o comprimento máximo (não raspar no chão); depois 0,5 h/s ao passar pelo ponto mais baixo (|ângulo| < 0,3 rad), até 65% do máximo. Encurtar no ponto mais baixo aumenta a velocidade (conservação do momento angular), como num balanço de parquinho.
@@ -126,15 +126,12 @@ O **topo** de cada janela aberta vira uma plataforma (`computePlatforms`):
   - laterais de janelas que descem até 0,5 h do pé, com o topo ao menos 1,2 h acima dele, lateral visível (nenhuma janela da frente cobrindo) e plataforma logo depois da borda.
 - **Passar por cima**: a cada passo, confere o ponto do outro lado da parede (1,6 × meia largura) na altura do pé. Se ali há chão a até um degrau de distância (e ele já subiu mais que dois degraus), faz um arco de 0,4 s até lá.
 - **Pose** (`climbPose`): de costas para a câmera, grudado na parede, braços em "W" e pernas em losango (cotovelos e joelhos para fora), como uma aranha vista de trás. Mãos e pés por **IK de dois ossos**: a mão e o pé do lado da borda ficam exatamente na borda (o centro do corpo fica a 0,28 h dela). Passada cruzada (mão L com pé R). Quem está apoiado desce no corpo na mesma velocidade em que o corpo sobe (`CLIMB_SPEED_H = curso × ω / π`), então fica parado na tela, sem escorregar; quem está no ar desgruda 0,07 da parede. Teste com o modelo 3D real em `climb-pose.test.ts`.
-- **Sem topo** (borda externa da tela): sobe até uma altura sorteada (entre 1,2 h abaixo do teto e 1,6 h acima do chão) ou até o teto, fica pendurado de 0,8 a 2,4 s olhando para você por cima do ombro e desce de um destes jeitos (sorteado):
-  - **pular** (30%): vx = 1,1 h/s para longe da parede, vy = −1,2 h/s;
-  - **fio de teia** (35%, `RappelAction`): prende a teia 1,7 h acima, solta da parede (0,45 s), desce pendurado a até 0,9 h/s balançando de leve e solta a 0,2 h do chão;
-  - **balanço** (35%): lança a teia para dentro da tela e sai balançando (`SwingAction` com `fromWall`: não cai enquanto lança e sai empurrando a parede). Sem espaço para a teia, pula.
+- **Sem topo** (borda externa da tela): sobe até uma altura sorteada (entre 1,2 h abaixo do teto e 1,6 h acima do chão) ou até o teto, fica pendurado de 0,8 a 2,4 s olhando para você e **desce balançando**: lança a teia **longe**, para dentro da tela (destino a 6–11 h; se a tela não deixar, 5 h e depois 3,5 h), e sai balançando (`SwingAction` com `fromWall`: não cai enquanto lança e sai empurrando a parede). Sem espaço para a teia, **pula** (vx = 1,1 h/s para longe da parede, vy = −1,2 h/s). A descida num fio (rapel) foi removida a pedido do usuário.
 - Andando normalmente e batendo numa borda da tela, há 40% de chance de ele resolver subir.
 
 ### Zip (`ZipAction`)
 
-Lança a teia (0,25 s) num ponto do topo de uma janela e é puxado até lá em 0,4–1,1 s (≈ 6 h/s), num arco de 0,35 h, começando rápido e freando no fim; pousa em pé na plataforma. Só se o destino está ao menos 1,2 h acima, a até 9 h de distância, com o caminho todo dentro da tela.
+Lança a teia (arremesso + 0,25 s) num ponto do topo de uma janela e é puxado até lá em 0,4–1,1 s (≈ 6 h/s), num arco de 0,35 h, começando rápido e freando no fim; pousa em pé na plataforma. Só se o destino está ao menos 1,2 h acima, a até 9 h de distância, com o caminho todo dentro da tela.
 
 ### Comportamento
 

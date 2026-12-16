@@ -119,3 +119,43 @@ describe("escalada com a escada do Mixamo", () => {
     });
   }
 });
+
+describe("lançar a teia (Goalie Throw)", () => {
+  for (const side of [1, -1] as const) {
+    it(`gira o braço por trás e solta na frente, acima do ombro (alvo à ${side === 1 ? "direita" : "esquerda"})`, async () => {
+      const { mirrorPose, THROW_RATE, throwWindup } = await import("./clips");
+      const { HandProbe } = await import("./hand-probe");
+      const c = clip("throw")!;
+      const probe = new HandProbe();
+      // Como no app: de perfil para o alvo; alvo à esquerda → espelhado, lança com a outra mão.
+      const handAt = (t: number) => {
+        const raw = sampleClip(c, t * THROW_RATE);
+        const hands = probe.hands(0, 0, 1, side * (Math.PI / 2), side === 1 ? raw : mirrorPose(raw));
+        const h = side === 1 ? hands.R : hands.L;
+        return { fwd: side * h.x, up: -h.y };
+      };
+      const rel = throwWindup();
+      expect(rel).toBeGreaterThan(0.3);
+      expect(rel).toBeLessThan(0.7);
+      // Preparando: a mão do arremesso vai para trás do corpo.
+      const back = Math.min(...[0.1, 0.2, 0.3].map((k) => handAt(rel * k * 2).fwd));
+      expect(back).toBeLessThan(-0.15);
+      // Soltando: mão acima do ombro (~0,8) e indo para a frente, na direção do alvo.
+      const at = handAt(rel);
+      const after = handAt(rel + 0.08);
+      expect(at.up).toBeGreaterThan(0.75);
+      expect(after.fwd).toBeGreaterThan(at.fwd);
+      expect(after.fwd).toBeGreaterThan(0);
+      probe.dispose();
+    });
+  }
+
+  it("pendurado, as duas mãos medidas ficam perto do ponto da corda (HAND_H)", async () => {
+    const { HandProbe } = await import("./hand-probe");
+    const probe = new HandProbe();
+    const hands = probe.hands(0, 0, 1, 0, sampleClip(clip("hang")!, 0.5));
+    const mid = -(hands.L.y + hands.R.y) / 2;
+    expect(Math.abs(mid - HAND_H)).toBeLessThan(0.15);
+    probe.dispose();
+  });
+});

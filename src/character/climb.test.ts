@@ -161,20 +161,6 @@ describe("balanço com janelas", () => {
 });
 
 describe("descer da parede", () => {
-  it("desce num fio de teia até perto do chão e pousa", async () => {
-    const { RappelAction } = await import("./rappel");
-    const world = new World(layout(mon(0, 0, 0, 1440, 900)));
-    const b: Body = { x: 1440 - 0.28 * H, y: 400, vx: 0, vy: 0, grounded: false, dir: 1 };
-    const m = new RappelAction(b, 1, H, world);
-    expect(m.anchor.y).toBeLessThan(400 - H); // fio preso acima da cabeça
-    const r = run(world, b, m);
-    expect(r.phases).toEqual(["shoot", "out", "lower", "drop", "done"]);
-    expect(b.grounded).toBe(true);
-    expect(b.y).toBe(FLOOR);
-    expect(b.x).toBeLessThan(1440 - 0.28 * H); // afastou da parede
-    expect(r.maxStep).toBeLessThan(10);
-  });
-
   it("sai balançando da parede para dentro da tela", () => {
     const world = new World(layout(mon(0, 0, 0, 1440, 900)));
     const b: Body = { x: 1440 - 0.28 * H, y: 450, vx: 0, vy: 0, grounded: false, dir: 1 };

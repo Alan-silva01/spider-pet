@@ -9,11 +9,13 @@
 // Esta classe é pura (sem Tauri): o controlador passa a posição do cursor e o
 // resultado da puxada. Isso permite testar as fases sem abrir janelas.
 
+import { throwWindup } from "./clips";
 import { aimFor, type Aim } from "./pose";
 import type { WebLine } from "../renderer/frame";
 
 export type WebMode = "pull" | "point";
-export type WebPhase = "shoot" | "hold" | "release" | "over";
+/** windup = preparando o arremesso (a teia ainda não saiu da mão). */
+export type WebPhase = "windup" | "shoot" | "hold" | "release" | "over";
 export type WebOutcome = "done" | "cancelled" | "point" | "error" | "timeout";
 
 export interface P {
@@ -29,7 +31,7 @@ export const PULL_TIMEOUT_S = 3;
 const easeOut = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
 export class WebAction {
-  phase: WebPhase = "shoot";
+  phase: WebPhase;
   t = 0;
   outcome: WebOutcome | null = null;
   /** O controlador deve chamar `pull_cursor` (uma vez) quando isto virar true. */
@@ -43,8 +45,11 @@ export class WebAction {
     readonly target: P,
     /** Posição do cursor (atualizada a cada quadro no modo "pull"). */
     public cursor: P,
+    /** Tempo do arremesso até a mão soltar (s). */
+    readonly windup = throwWindup(),
   ) {
     this.end = mode === "pull" ? cursor : target;
+    this.phase = windup > 0 ? "windup" : "shoot";
   }
 
   /** Resultado da puxada vindo do Rust. */
@@ -65,6 +70,10 @@ export class WebAction {
   abort(): void {
     if (this.phase === "release" || this.phase === "over") return;
     this.outcome ??= "cancelled";
+    if (this.phase === "windup") {
+      this.phase = "over"; // a teia nem saiu
+      return;
+    }
     this.startRelease();
   }
 
@@ -74,6 +83,12 @@ export class WebAction {
     else if (this.phase !== "release") this.end = this.target;
 
     switch (this.phase) {
+      case "windup":
+        if (this.t >= this.windup) {
+          this.phase = "shoot";
+          this.t = 0;
+        }
+        break;
       case "shoot":
         if (this.t >= SHOOT_S) {
           this.phase = "hold";
@@ -117,7 +132,8 @@ export class WebAction {
     const hand = { x: shoulder.x + (dx / len) * Math.min(arm, len), y: shoulder.y + (dy / len) * Math.min(arm, len) };
 
     let k = 1;
-    if (this.phase === "shoot") k = easeOut(this.t / SHOOT_S);
+    if (this.phase === "windup") k = 0;
+    else if (this.phase === "shoot") k = easeOut(this.t / SHOOT_S);
     else if (this.phase === "release") k = 1 - easeOut(this.t / RELEASE_S);
     else if (this.phase === "over") k = 0;
     if (k <= 0.001) return { aim, line: null };

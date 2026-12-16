@@ -10,6 +10,7 @@ import type { World } from "../physics/world";
 import type { WebLine } from "../renderer/frame";
 import type { AnimParams, AnimState } from "./animator";
 import type { Maneuver } from "./maneuver";
+import { throwWindup } from "./clips";
 import { aimFor } from "./pose";
 import { HAND_H } from "./swing";
 
@@ -48,6 +49,8 @@ export class ZipAction implements Maneuver {
     readonly plan: ZipPlan,
     b: Body,
     private readonly h: number,
+    /** Arremesso antes da teia sair da mão (s); 0 = lança na hora. */
+    private readonly windup = throwWindup(),
   ) {
     this.from = { x: b.x, y: b.y };
     this.dir = plan.to.x >= b.x ? 1 : -1;
@@ -80,7 +83,7 @@ export class ZipAction implements Maneuver {
     this.t += dt;
     if (this.phase === "shoot") {
       b.dir = this.dir;
-      if (this.t >= SHOOT_S) {
+      if (this.t >= this.windup + SHOOT_S) {
         this.phase = "zip";
         this.t = 0;
         this.from = { x: b.x, y: b.y };
@@ -122,6 +125,8 @@ export class ZipAction implements Maneuver {
   }
 
   facing(b: Body): number | null {
+    // Lançando: de perfil para o alvo (arremesso). Puxado pela teia: de frente.
+    if (this.phase === "shoot" && this.windup > 0) return this.dir * (Math.PI / 2);
     return b.dir * 0.12;
   }
 
@@ -130,7 +135,8 @@ export class ZipAction implements Maneuver {
     if (this.phase === "shoot") {
       const sx = b.x + this.dir * this.h * 0.12;
       const sy = b.y - this.h * 0.79;
-      const k = 1 - (1 - Math.min(1, this.t / SHOOT_S)) ** 3;
+      if (this.t < this.windup) return null; // ainda girando o braço
+      const k = 1 - (1 - Math.min(1, (this.t - this.windup) / SHOOT_S)) ** 3;
       return { from: { x: sx, y: sy }, to: { x: sx + (a.x - sx) * k, y: sy + (a.y - sy) * k }, tension: 0.4, pulling: false };
     }
     if (this.phase === "zip") {

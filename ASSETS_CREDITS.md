@@ -14,7 +14,7 @@ Os **movimentos** de `src/character/clips/mixamo.json` foram transferidos ("reta
 
 | Animações (Mixamo) | Uso | Licença |
 |---|---|---|
-| Idle, Walking, Running, Falling Idle, Hard Landing, Swing To Land, Waving, Drinking, Sleeping Idle, Golf Putt Victory, Sad Idle, Arm Stretching, Dancing Twerk, Climbing Ladder, Hanging Idle | movimentos do Teia | termos do Mixamo/Adobe: uso livre de royalties em projetos pessoais e comerciais, sem redistribuir os arquivos de animação como tais | 
+| Idle, Walking, Running, Falling Idle, Hard Landing, Swing To Land, Waving, Drinking, Sleeping Idle, Golf Putt Victory, Sad Idle, Arm Stretching, Dancing Twerk, Climbing Ladder, Hanging Idle, Goalie Throw | movimentos do Teia | termos do Mixamo/Adobe: uso livre de royalties em projetos pessoais e comerciais, sem redistribuir os arquivos de animação como tais | 
 
 Link: https://www.mixamo.com (FAQ de licença: https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html)
 

@@ -34,7 +34,7 @@ export function climbFacing(dir: 1 | -1): number {
 }
 
 /** Como descer da parede depois de ficar pendurado. */
-export type ClimbExit = "jump" | "rappel" | "swing";
+export type ClimbExit = "jump" | "swing";
 
 export interface ClimbPlan {
   /** x da parede. */

@@ -8,6 +8,7 @@
 // (`predictLanding`). Solta quando esse ponto alcança o destino, ou quando o alcance
 // para de crescer (passou do ângulo de maior alcance).
 
+import { throwWindup } from "./clips";
 import type { Body, StepEvents, StepInput } from "../physics/body";
 import { predictLanding, type Rope, ropeAngle } from "../physics/rope";
 import type { World } from "../physics/world";
@@ -82,6 +83,8 @@ export class SwingAction implements Maneuver {
     private readonly gravity: number,
     /** Saindo de uma parede (lado da parede): não cai enquanto lança e sai empurrando a parede. */
     private readonly fromWall: 1 | -1 | null = null,
+    /** Arremesso antes da teia sair da mão (s); 0 = lança na hora. */
+    private readonly windup = throwWindup(),
   ) {
     this.dir = plan.targetX >= body.x ? 1 : -1;
     this.startX = body.x;
@@ -108,7 +111,9 @@ export class SwingAction implements Maneuver {
   }
 
   facing(b: Body): number | null {
-    return this.phase === "swing" || this.phase === "shoot" ? b.dir * 0.12 : null;
+    // Lançando: de perfil para a âncora (arremesso por cima do ombro). Pendurado: de frente.
+    if (this.phase === "shoot") return this.windup > 0 ? this.dir * (Math.PI / 2) : b.dir * 0.12;
+    return this.phase === "swing" ? b.dir * 0.12 : null;
   }
 
   /** Depois do passo de física. */
@@ -118,7 +123,7 @@ export class SwingAction implements Maneuver {
 
     switch (this.phase) {
       case "shoot":
-        if (this.t >= SHOOT_S) this.jump(b);
+        if (this.t >= this.windup + SHOOT_S) this.jump(b);
         break;
 
       case "swing": {
@@ -187,7 +192,8 @@ export class SwingAction implements Maneuver {
       const dy = a.y - sy;
       const len = Math.hypot(dx, dy) || 1;
       const hand = { x: sx + (dx / len) * this.h * 0.37, y: sy + (dy / len) * this.h * 0.37 };
-      const k = 1 - (1 - Math.min(1, this.t / SHOOT_S)) ** 3;
+      if (this.t < this.windup) return null; // ainda girando o braço
+      const k = 1 - (1 - Math.min(1, (this.t - this.windup) / SHOOT_S)) ** 3;
       return { from: hand, to: { x: hand.x + (a.x - hand.x) * k, y: hand.y + (a.y - hand.y) * k }, tension: 0.4, pulling: false };
     }
     if (this.phase === "swing") {

@@ -55,6 +55,9 @@ const CLIPS = [
   { file: "Climbing Ladder", name: "climb", loop: true, inPlace: "xyz", climb: true, turn: true },
   // Pendurado: as mãos ficam onde a teia prende; o corpo não sobe (y do quadril zerado).
   { file: "Hanging Idle", name: "hang", loop: true, inPlace: "xyz0", seg: [0, 2.0] },
+  // Lançar a teia: arremesso por cima do ombro com a mão direita. A mão solta (pico de
+  // velocidade, acima da cabeça indo para a frente) em ~1,65 s do arquivo.
+  { file: "Goalie Throw", name: "throw", loop: false, seg: [1.0, 2.3], release: 1.65 },
 ];
 
 function load(dir, file) {
@@ -159,9 +162,14 @@ function bake(dir, spec, analyze) {
 
   if (analyze) {
     const rows = [];
-    for (let i = 0; i < n; i += 6) {
+    const step = process.env.PASSO ? Number(process.env.PASSO) : 6;
+    for (let i = 0; i < n; i += step) {
       const s = snaps[i];
-      rows.push(`${(i / FPS).toFixed(1)}s quadril ${(s.pos.Hips.y / H).toFixed(2)} mãoE ${(s.pos.LeftHand.y / H).toFixed(2)} mãoD ${(s.pos.RightHand.y / H).toFixed(2)} cabeça ${(s.pos.Head.y / H).toFixed(2)}`);
+      const q = snaps[Math.min(n - 1, i + 1)];
+      // Velocidade das mãos (alturas/s): o pico mostra a hora de soltar no arremesso.
+      const v = (k) => (q.pos[k].distanceTo(s.pos[k]) * FPS) / H;
+      const rel = (k) => `${((s.pos[k].x - s.pos.Hips.x) / H).toFixed(2)},${(s.pos[k].y / H).toFixed(2)},${((s.pos[k].z - s.pos.Hips.z) / H).toFixed(2)}`;
+      rows.push(`${(i / FPS).toFixed(2)}s quadril ${(s.pos.Hips.y / H).toFixed(2)} mãoE ${rel("LeftHand")} v${v("LeftHand").toFixed(1)} mãoD ${rel("RightHand")} v${v("RightHand").toFixed(1)} cabeça ${(s.pos.Head.y / H).toFixed(2)}`);
     }
     console.log(`\n== ${spec.file} (${clip.duration.toFixed(2)} s)\n${rows.join("\n")}`);
     return null;
@@ -240,6 +248,7 @@ function bake(dir, spec, analyze) {
     duration: r3(duration),
     ...(strideH ? { strideH } : {}),
     ...(spec.climb ? { climbSpeedH: r3(rise / duration) } : {}),
+    ...(spec.release ? { releaseS: r3(spec.release - (spec.seg ? spec.seg[0] : 0)) } : {}),
     frames: packed,
   };
 }

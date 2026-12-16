@@ -23,13 +23,14 @@ import { BOX, BOX_H, BOX_W, type PetFrame } from "../renderer/frame";
 import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/director";
 import { Animator } from "./animator";
 import { Behavior } from "./behavior";
-import type { Aim } from "./pose";
+import type { Aim, Pose } from "./pose";
 import { ClimbAction } from "./climb";
 import { type Maneuver, NO_EVENTS } from "./maneuver";
 import { planSwing, SwingAction } from "./swing";
 import { chooseSwingTarget, climbCandidates, pickRandom, zipCandidates } from "./targets";
 import { planZip, ZipAction } from "./zip";
-import { RappelAction } from "./rappel";
+import { clip } from "./clips";
+import { HandProbe } from "./hand-probe";
 import { WebAction, type WebOutcome } from "./web";
 
 const BASE_HEIGHT_V = 160;
@@ -66,6 +67,8 @@ export class PetController implements PetHooks {
   private scriptTime = 0;
   private lastIdle = 0;
   private web: WebAction | null = null;
+  /** Mede onde as mãos estão, para a teia sair da mão de verdade. */
+  private handProbe = new HandProbe();
   /** Balanço na teia em andamento (marco 5). */
   private move: Maneuver | null = null;
   /** Avisado quando as plataformas mudam (desenho de depuração). */
@@ -206,21 +209,23 @@ export class PetController implements PetHooks {
     }
   }
 
-  /** Pendurado na parede: desce num fio de teia ou sai balançando (se não der, pula). */
+  /** Pendurado na parede: lança a teia LONGE e sai balançando (se não houver espaço, pula). */
   private leaveWall(c: ClimbAction): void {
     const b = this.body;
     const h = this.heightV;
     const dir = c.plan.dir;
     let m: Maneuver | null = null;
-    if (c.followUp === "rappel") {
-      m = new RappelAction(b, dir, h, this.world);
-    } else {
-      const mon = this.world.layout.monitors.find((mm) => b.x >= mm.bounds.x && b.x < mm.bounds.x + mm.bounds.width);
-      if (mon) {
-        const wa = mon.workArea;
-        const target = Math.min(wa.x + wa.width - h, Math.max(wa.x + h, b.x - dir * h * (4 + Math.random() * 4)));
+    const mon = this.world.layout.monitors.find((mm) => b.x >= mm.bounds.x && b.x < mm.bounds.x + mm.bounds.width);
+    if (mon) {
+      const wa = mon.workArea;
+      // Tenta longe primeiro (6 a 11 alturas); se a tela não deixar, mais perto.
+      for (const far of [6 + Math.random() * 5, 5, 3.5]) {
+        const target = Math.min(wa.x + wa.width - h, Math.max(wa.x + h, b.x - dir * h * far));
         const plan = planSwing(this.world, b, h, target);
-        if (plan) m = new SwingAction(plan, b, h, this.config.fisica.gravidade, dir);
+        if (plan) {
+          m = new SwingAction(plan, b, h, this.config.fisica.gravidade, dir);
+          break;
+        }
       }
     }
     if (m) {
@@ -254,9 +259,8 @@ export class PetController implements PetHooks {
         const ceil = this.world.ceilingAbove(t.wallX - t.dir * 4, b.y) ?? b.y - h * 4;
         // Na borda da tela (sem topo), para numa altura sorteada e pula de volta.
         const hangY = t.windowId === null ? ceil + h * 1.2 + Math.random() * Math.max(0, b.y - ceil - h * 2.8) : -Infinity;
-        // Para descer: às vezes pula, às vezes desce num fio de teia, às vezes sai balançando.
-        const r = Math.random();
-        const exit = r < 0.3 ? "jump" : r < 0.65 ? "rappel" : "swing";
+        // Para descer: lança a teia longe e sai balançando (pula só se não houver espaço).
+        const exit = "swing";
         m = new ClimbAction({ wallX: t.wallX, dir: t.dir, hangY, hangS: 0.8 + Math.random() * 1.6, windowId: t.windowId, exit }, h, this.params);
       }
     } else {
@@ -411,12 +415,13 @@ export class PetController implements PetHooks {
     const web = this.updateWeb(Math.min(dt, 0.25));
     const mv = this.move;
 
-    const pose = this.anim.update(Math.min(dt, 0.25), {
+    const animParams = {
       speedH: Math.abs(this.body.vx) / this.heightV,
       landImpact: this.landImpact,
       aim: web.aim,
       ...(mv ? mv.params(this.body) : {}),
-    });
+    };
+    const pose = this.anim.update(Math.min(dt, 0.25), animParams);
     this.updateFacing(dt);
 
     const floor = this.world.floorBelow(this.body.x, this.body.y);
@@ -432,13 +437,38 @@ export class PetController implements PetHooks {
       anim: this.anim.state,
       bubble: this.director?.bubble() ?? null,
       props: { cup: this.script[0]?.cup === true },
-      web: web.line ?? (mv ? mv.line(this.body) : null),
+      web: this.gluedToHand(web.line ?? (mv ? mv.line(this.body) : null), pose, !web.line && mv !== null, animParams.aim),
     };
     this.dispatch(frame);
 
     const fps = this.currentFps();
     if (fps > 0) this.schedule(1000 / fps);
     // fps 0 dormindo: o laço para; `wake()` religa.
+  }
+
+  /**
+   * Prende a ponta da teia na mão de verdade (medida na pose deste quadro).
+   * Pendurado (balanço, zip): entre as duas mãos. Lançando/puxando: a mão mais perto do alvo.
+   */
+  private gluedToHand(line: PetFrame["web"], pose: Pose, maneuver: boolean, aim: Aim | undefined): PetFrame["web"] {
+    if (!line) return null;
+    const st = this.anim.state;
+    // Soltou a corda (voo/queda): a ponta solta já está indo embora; não prende.
+    if (maneuver && st !== "swing" && st !== "web_shoot") return line;
+    const hands = this.handProbe.hands(this.body.x, this.body.y, this.heightV, this.facing, pose);
+    let from: { x: number; y: number };
+    if (maneuver && st === "swing") {
+      from = { x: (hands.L.x + hands.R.x) / 2, y: (hands.L.y + hands.R.y) / 2 };
+    } else if (st === "web_shoot" && aim) {
+      // Arremesso do Mixamo: lança com a mão de trás do perfil (direita para alvo à direita).
+      // Pose calculada (sem o clipe): o braço do lado do alvo.
+      const throwing = clip("throw") ? (aim.side === "L" ? "R" : "L") : aim.side;
+      from = hands[throwing];
+    } else {
+      const d = (p: { x: number; y: number }) => Math.hypot(p.x - line.to.x, p.y - line.to.y);
+      from = d(hands.L) <= d(hands.R) ? hands.L : hands.R;
+    }
+    return { ...line, from };
   }
 
   /** Desenha aqui e manda o quadro só para os monitores que precisam. */
@@ -531,6 +561,14 @@ export class PetController implements PetHooks {
     const b = this.body;
     const moving = Math.abs(b.vx) > this.heightV * 0.05;
     // Balançando: de frente (o corpo gira no plano da tela). Em interação: quase de frente.
+    // Arremessando a teia até o cursor: de perfil para o alvo.
+    const w = this.web;
+    if (w && (w.phase === "windup" || w.phase === "shoot") && w.windup > 0) {
+      const end = w.mode === "pull" ? w.cursor : w.target;
+      const side = end.x >= b.x ? 1 : -1;
+      this.facing += (side * (Math.PI / 2) - this.facing) * (1 - Math.exp(-dt * 12));
+      return;
+    }
     const special = this.move?.facing(b);
     if (special !== null && special !== undefined) {
       this.facing += (special - this.facing) * (1 - Math.exp(-dt * 10));

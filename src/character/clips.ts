@@ -14,13 +14,15 @@ export interface Clip {
   strideH?: number;
   /** Escada: quanto sobe por segundo (alturas/s). */
   climbSpeedH?: number;
+  /** Arremesso: segundos até a mão soltar (a teia sai nessa hora). */
+  releaseS?: number;
   /** Por quadro: [offset x,y,z, depois x,y,z de cada articulação na ordem JOINTS]. */
   frames: number[][];
 }
 
 export type ClipName =
   | "idle" | "walk" | "run" | "fall" | "land_hard" | "land_soft" | "wave" | "drink" | "sleep"
-  | "celebrate" | "sad" | "stretch" | "dance" | "climb" | "hang";
+  | "celebrate" | "sad" | "stretch" | "dance" | "climb" | "hang" | "throw";
 
 const ALL = data as unknown as Partial<Record<ClipName, Clip>>;
 
@@ -62,4 +64,27 @@ export function sampleClip(c: Clip, t: number, loop = c.loop): Pose {
     pose.joints[j] = [lerpAngle(a[o], b[o], k), lerpAngle(a[o + 1], b[o + 1], k), lerpAngle(a[o + 2], b[o + 2], k)];
   });
   return pose;
+}
+
+/** Espelha a pose (esquerda ↔ direita): o arremesso feito com a outra mão. */
+export function mirrorPose(p: Pose): Pose {
+  const out: Pose = { offset: [-p.offset[0], p.offset[1], p.offset[2]], joints: {} as Pose["joints"] };
+  for (const j of JOINTS) {
+    const other = (j.endsWith("L") ? `${j.slice(0, -1)}R` : j.endsWith("R") ? `${j.slice(0, -1)}L` : j) as typeof j;
+    const e = p.joints[j];
+    out.joints[other] = [e[0], -e[1], -e[2]];
+  }
+  return out;
+}
+
+/** O arremesso do Mixamo roda um pouco mais rápido que o original (fica mais "herói"). */
+export const THROW_RATE = 1.3;
+
+/**
+ * Tempo até a teia sair da mão (s), já na velocidade do app. 0 sem o clipe: a pose
+ * procedural lança na hora.
+ */
+export function throwWindup(): number {
+  const c = clip("throw");
+  return c?.releaseS ? c.releaseS / THROW_RATE : 0;
 }
