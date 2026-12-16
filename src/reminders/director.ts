@@ -55,10 +55,15 @@ export const WAVE_BEFORE_WEB_MS = 1300;
 type ButtonId = "sim" | "depois" | "ok" | "feito" | "bora";
 
 interface Active {
-  id: ReminderId | "resumo";
+  id: ReminderId | "resumo" | "fala";
   key: string;
   shownAt: number;
+  /** Fala da IA (só em "fala"). */
+  text?: string;
 }
+
+/** Tempo da animação de beber + comemorar (ms): o comentário da IA aparece depois. */
+const DRINK_SHOW_MS = 6600;
 
 const B = (id: ButtonId, label: string, primary = false): BubbleButton => ({ id, label, primary });
 
@@ -69,7 +74,8 @@ const FIXED_TEXT: Record<Exclude<ReminderId, "agua" | "almoco">, string> = {
   dormir: "Já são {hora}, {nome}. Que tal ir dormir?",
 };
 
-const BUTTONS: Record<ReminderId | "resumo", BubbleButton[]> = {
+const BUTTONS: Record<ReminderId | "resumo" | "fala", BubbleButton[]> = {
+  fala: [B("ok", "Ok", true)],
   agua: [B("sim", "Sim", true), B("depois", "Depois")],
   almoco: [B("bora", "Bora!", true), B("depois", "Depois")],
   olhos: [B("feito", "Feito", true)],
@@ -87,6 +93,8 @@ export class ReminderDirector {
   private today: string;
   /** Centro do botão "Sim" do balão aberto (v), informado pela janela que o desenha. */
   private pullTarget: { key: string; p: PointV } | null = null;
+  /** IA (opcional): comentário curto depois de beber água. `null` = sem comentário. */
+  private aiComment: (() => Promise<string | null>) | null = null;
 
   constructor(
     private readonly pet: PetHooks,
@@ -120,6 +128,39 @@ export class ReminderDirector {
     this.show(id);
   }
 
+  /** Liga o comentário da IA depois de beber água (só é chamado com a IA ligada). */
+  setAiComment(fn: (() => Promise<string | null>) | null): void {
+    this.aiComment = fn;
+  }
+
+  /**
+   * O Teia fala um texto (resposta da IA) num balão com "Ok". Não passa por cima de
+   * um lembrete aberto. Devolve se mostrou.
+   */
+  say(text: string): boolean {
+    const clean = text.trim().slice(0, 300);
+    if (!clean) return false;
+    if (this.active && this.active.id !== "fala" && this.active.id !== "resumo") return false;
+    this.pet.beginInteraction();
+    this.active = { id: "fala", key: `f${++this.seq}`, shownAt: this.clock().getTime(), text: clean };
+    this.pet.play([{ anim: "wave", seconds: 1.2 }, { anim: "idle", seconds: 600 }]);
+    return true;
+  }
+
+  /** Depois de beber: se a IA estiver ligada, pede um comentário e mostra ao fim da animação. */
+  private commentAfterDrink(): void {
+    const fn = this.aiComment;
+    if (!fn || !this.config.ia.ativa) return;
+    const started = this.clock().getTime();
+    void fn()
+      .then((text) => {
+        if (!text) return;
+        const wait = Math.max(0, DRINK_SHOW_MS - (this.clock().getTime() - started));
+        setTimeout(() => this.say(text), wait);
+      })
+      .catch(() => {});
+  }
+
   setConfig(c: Config): void {
     this.config = c;
   }
@@ -146,7 +187,12 @@ export class ReminderDirector {
     }
 
     if (this.active) {
-      const limit = this.active.id === "resumo" ? SUMMARY_MS : ANSWER_TIMEOUT_MS;
+      const limit =
+        this.active.id === "resumo"
+          ? SUMMARY_MS
+          : this.active.id === "fala"
+            ? Math.min(20_000, 8_000 + (this.active.text?.length ?? 0) * 60)
+            : ANSWER_TIMEOUT_MS;
       if (t - this.active.shownAt > limit) this.timeout();
       return;
     }
@@ -168,6 +214,7 @@ export class ReminderDirector {
       { anim: "drink", seconds: 4, cup: true },
       { anim: "celebrate", seconds: 2.6 },
     ]);
+    this.commentAfterDrink();
   }
 
   /** Bandeja → "Resumo do dia". */
@@ -182,7 +229,8 @@ export class ReminderDirector {
   bubble(): BubbleData | null {
     if (!this.active) return null;
     const { id, key } = this.active;
-    return { key, text: this.text(id), buttons: BUTTONS[id] };
+    // A fala da IA vai como veio (sem trocar {variáveis}).
+    return { key, text: id === "fala" ? (this.active.text ?? "") : this.text(id), buttons: BUTTONS[id] };
   }
 
   /** A janela que desenha o balão informa onde ficou o botão "Sim". */
@@ -203,6 +251,7 @@ export class ReminderDirector {
         if (button === "sim") {
           this.record("sim");
           this.pet.play([{ anim: "drink", seconds: 4, cup: true }, { anim: "celebrate", seconds: 2.6 }]);
+          this.commentAfterDrink();
         } else {
           this.record("depois");
           snooze(this.sched, "agua", t, this.config.agua.sonecaMin);
@@ -276,7 +325,7 @@ export class ReminderDirector {
 
   /** Fecha o balão aberto sem resposta (usado por ações da bandeja). */
   private close(): void {
-    if (this.active && this.active.id !== "resumo") {
+    if (this.active && this.active.id !== "resumo" && this.active.id !== "fala") {
       // Lembrete interrompido pela bandeja: volta a valer daqui a pouco.
       if (this.active.id !== "agua") snooze(this.sched, this.active.id, this.clock().getTime(), 5);
     }

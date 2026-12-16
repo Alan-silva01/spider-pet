@@ -210,3 +210,17 @@ Preparação: deixe 2 ou 3 janelas normais abertas (não maximizadas, não em te
 | Data | Sistema | Monitores / escala | Itens que passaram | Observações |
 |---|---|---|---|---|
 | 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: lista de janelas chega (log "janelas: 2 visíveis"); o Antigravity em tela cheia foi detectado corretamente (1440×900); no app real, 4 escaladas de borda seguidas (subiu, pendurou, pulou, pousou), sem erros; custo da leitura 0,5 ms; código Windows (FFI) compila para `x86_64-pc-windows-msvc`; 10 testes automáticos novos (plataformas, mão única, escalada de janela/borda/degrau entre monitores, zip, balanço com janelas) | itens 1 a 18 pendentes de olhar pelo usuário; zip e janelas não foram vistos no app real porque o editor estava em tela cheia (sem janelas com topo livre) |
+
+## Marco 8: IA opcional
+
+Precisa de uma chave da API do Claude (console.anthropic.com → API Keys).
+
+1. [ ] Com a IA **desligada** (padrão): bandeja → **Conversar com o Teia…** → escreva algo → aparece "A IA está desligada..." e nada é enviado. (Opcional: `lsof -i -n -P | grep spider-pet` não mostra conexões.)
+2. [ ] Configurações → IA → cole a chave → **Guardar** → a situação vira "chave guardada" e o campo fica vazio. O `config.json` **não** contém a chave.
+3. [ ] Marque **Ligar a IA**. Na conversa, pergunte "me dá uma ideia de almoço": a resposta vem em até 2 frases, na janelinha e no balão do Teia (que acena), com botão **Ok**.
+4. [ ] Bandeja → **Beber água agora**: depois de beber e comemorar, ele comenta em uma frase (ex.: citando os copos de hoje).
+5. [ ] Ponha "Mensagens por dia" = 1, mande duas mensagens: a segunda responde "Já conversamos bastante hoje (1 mensagens)...".
+6. [ ] Chave errada (Guardar uma chave inventada com 30+ caracteres): "A chave da IA não foi aceita...".
+7. [ ] Sem internet (Wi-Fi desligado): "Estou sem internet agora..." e o app segue normal (andando, lembretes).
+8. [ ] **Apagar** a chave → situação "sem chave"; conversar → "Falta a chave da IA...".
+9. [ ] Com um lembrete aberto, a resposta da conversa aparece só na janelinha (o balão do lembrete não some).

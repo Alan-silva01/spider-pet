@@ -23,6 +23,11 @@ log = "0.4"
 enigo = { version = "0.6", default-features = false }
 tauri-plugin-global-shortcut = "2"
 env_logger = "0.11"
+# IA opcional (marco 8). A chave fica no cofre do sistema (Keychain no macOS,
+# Gerenciador de Credenciais no Windows), nunca em arquivo.
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+# HTTPS para a API da IA. Só é usado se você ligar a IA; sem ela, o app não acessa a rede.
+ureq = { version = "3", features = ["json"] }
 
 [dev-dependencies]
 tempfile = "3"

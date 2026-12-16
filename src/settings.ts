@@ -8,6 +8,7 @@ import {
   openConfigDir, resetConfig, saveConfig, setQuietUntil, takeStartupWarning,
 } from "./bridge";
 import type { Config, Stats } from "./config/types";
+import { aiKeyDelete, aiKeySave, aiKeyStatus } from "./ai";
 import { dayKey } from "./reminders/scheduler";
 import { clockText } from "./reminders/template";
 
@@ -181,6 +182,36 @@ async function start(): Promise<void> {
     $<HTMLElement>("welcome").hidden = true;
   });
   $<HTMLButtonElement>("perm-ax-open").addEventListener("click", () => void openAccessibilitySettings());
+
+  // Chave da IA: vai direto para o cofre do sistema (o campo é limpo em seguida).
+  const keyInput = $<HTMLInputElement>("ai-key");
+  const showKey = async () => {
+    const has = await aiKeyStatus().catch(() => false);
+    const pill = $<HTMLSpanElement>("ai-key-status");
+    pill.textContent = has ? "chave guardada" : "sem chave";
+    pill.className = `pill ${has ? "ok" : "no"}`;
+  };
+  $<HTMLButtonElement>("ai-key-save").addEventListener("click", async () => {
+    try {
+      await aiKeySave(keyInput.value);
+      keyInput.value = "";
+      status.textContent = "Chave guardada no cofre do sistema.";
+    } catch (e) {
+      status.textContent = String(e);
+    }
+    await showKey();
+  });
+  $<HTMLButtonElement>("ai-key-delete").addEventListener("click", async () => {
+    if (!window.confirm("Apagar a chave da IA do cofre do sistema?")) return;
+    try {
+      await aiKeyDelete();
+      status.textContent = "Chave apagada.";
+    } catch (e) {
+      status.textContent = String(e);
+    }
+    await showKey();
+  });
+  await showKey();
   await showPermissions();
   // A pessoa pode liberar nos Ajustes com esta janela aberta: confere de vez em quando.
   window.setInterval(() => void showPermissions().catch(() => {}), 3000);

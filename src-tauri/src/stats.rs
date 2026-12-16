@@ -25,6 +25,15 @@ pub struct Stats {
     pub agenda: BTreeMap<String, i64>,
     pub diarios: BTreeMap<String, String>,
     pub silencio_ate: Option<i64>,
+    /// Mensagens da IA usadas no dia (limite diário). Só o número, nunca o conteúdo.
+    pub ia: IaUso,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IaUso {
+    pub dia: String,
+    pub usadas: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

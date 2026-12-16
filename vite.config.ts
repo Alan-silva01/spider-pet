@@ -20,6 +20,7 @@ export default defineConfig({
       input: {
         pet: resolve(import.meta.dirname, "index.html"),
         settings: resolve(import.meta.dirname, "settings.html"),
+        chat: resolve(import.meta.dirname, "chat.html"),
       },
     },
   },

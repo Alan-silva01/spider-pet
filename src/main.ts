@@ -6,6 +6,7 @@
 //   (PetController). Ela desenha direto e envia quadros às outras janelas só
 //   quando o personagem está no monitor delas.
 
+import { askAi, onAiSay } from "./ai";
 import "./ui/pet.css";
 import {
   forwardErrors, frontendLog, getBootstrap, getStats, onBubbleAnswer, onBubbleTarget, onConfigChanged, onCursorPull, onFrame,
@@ -114,6 +115,9 @@ async function start(): Promise<void> {
       controller.onPullResult(r);
     });
     await onStatsChanged((s) => director?.setStats(s));
+    // IA opcional: respostas da janelinha de conversa e comentário depois de beber.
+    await onAiSay((text) => director?.say(text));
+    director.setAiComment(() => askAi("comentario").catch(() => null));
     controller.onPlatforms = (p) => debug.platforms(state.config.debug ? p : null, monitor());
     // Janelas abertas (só posição e tamanho) → plataformas, paredes e tela cheia.
     await onOsWindows((snap) => controller.setOsWindows(snap));

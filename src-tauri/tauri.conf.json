@@ -25,7 +25,7 @@
         "base-uri": "'none'",
         "frame-ancestors": "'none'"
       },
-      "capabilities": ["pet-windows", "settings-window"]
+      "capabilities": ["pet-windows", "settings-window", "chat-window"]
     }
   },
   "bundle": {

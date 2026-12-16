@@ -60,3 +60,14 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
 .pill.ok { color: #15803d; border-color: #86efac; }
 .pill.no { color: #b45309; border-color: #fcd34d; }
+
+/* Conversa com o Teia (IA opcional) */
+.chat { padding: 14px; display: grid; gap: 10px; grid-template-rows: auto 1fr auto auto; height: 100vh; }
+.chat .log { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.chat .log li { padding: 8px 10px; border-radius: 10px; max-width: 85%; white-space: pre-wrap; }
+.chat .log li.voce { align-self: flex-end; background: var(--accent); color: #fff; }
+.chat .log li.teia { align-self: flex-start; background: var(--card); border: 1px solid var(--border); }
+.chat .log li.erro { align-self: flex-start; color: #b45309; border: 1px dashed #fcd34d; }
+.chat .ask { display: flex; gap: 8px; }
+.chat .ask input { flex: 1; }
+input[type="password"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; font: inherit; }

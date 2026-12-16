@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chat-window",
+  "description": "Janelinha para conversar com o Teia (IA opcional). Só o comando ai_ask aceita esta janela.",
+  "windows": ["chat"],
+  "permissions": ["core:event:default", "core:window:allow-close"]
+}

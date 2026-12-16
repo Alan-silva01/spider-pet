@@ -204,7 +204,17 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 
 - Capabilities mínimas: janelas `pet-*` só escutam eventos; `settings` escuta eventos e pode se fechar.
 - CSP restritiva: tudo local (`'self'`), sem scripts externos; `blob:`/`data:` liberados só para imagens e modelos carregados pelo Three.js.
-- Sem rede, sem telemetria. Logs não mostram valores da config, só os nomes das seções corrigidas.
+- Sem telemetria. **Sem rede, exceto a IA se você ligar** (marco 8: só o Rust fala com `api.anthropic.com`; a página continua sem acesso à internet). Logs não mostram valores da config, só os nomes das seções corrigidas; da IA, só o código de status e o tamanho da resposta.
+- Janela `chat` (marco 8): escuta eventos e pode se fechar; o único comando que ela pode usar de verdade é `ai_ask` (os outros conferem o rótulo da janela).
+
+## IA opcional (marco 8)
+
+- **Rust** (`src-tauri/src/ai.rs`): comandos `ai_key_status`, `ai_key_save`, `ai_key_delete` (só a janela de configurações) e `ai_ask` (só `chat` e `pet-0`). A chave fica no cofre do sistema pela crate `keyring` (serviço `dev.spiderpet.app`, conta `anthropic-api-key`) e nunca volta para o frontend.
+- `ai_ask(tipo, texto, dia, hora)`: confere **antes de qualquer rede** se a IA está ligada e se o limite do dia não estourou (`check_allowed`); limpa o texto (até 500 caracteres); conta o uso em `stats.json` (`ia: { dia, usadas }`, só o número); chama `POST https://api.anthropic.com/v1/messages` (`anthropic-version: 2026-10-21`) com `ureq` numa thread separada (`spawn_blocking`, tempo máximo de 60 s).
+- Pedido: `system` com a personalidade, "português, até 2 frases" e os dados do app (nome, copos, meta, hora); `output_config.effort = "low"`; nos modelos atuais, `fallbacks: "default"` com o cabeçalho `anthropic-beta: server-side-fallback-2026-07-01` (recusa por segurança → a API tenta outro modelo na mesma chamada). Sem `temperature` (recusada nesta versão da API).
+- Resposta: junta os blocos `text`, ignora `thinking`/`fallback`, trata `stop_reason: "refusal"`, corta em 2 frases e 280 caracteres. Erros viram frases para o balão (401/403 chave, 402 e limite de gasto sem crédito, 429 muitos pedidos, 5xx/529 ocupada, rede sem internet). O log registra só o código de status e o tamanho da resposta.
+- **Frontend**: `src/ai/index.ts` (ponte), `chat.html` + `src/chat.ts` (janelinha aberta pela bandeja, capability `chat-window`), seção **IA** nas configurações. A resposta de uma conversa vai também ao `pet-0` pelo evento `ai-say` → `ReminderDirector.say()` (balão com "Ok", não passa por cima de um lembrete aberto). Depois de beber, `commentAfterDrink()` pede um comentário (só com a IA ligada) e mostra ao fim da animação.
+- **CSP sem mudança**: a página nunca acessa a internet; quem chama a API é o Rust.
 
 ## Medições
 

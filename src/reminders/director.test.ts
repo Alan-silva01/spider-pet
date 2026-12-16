@@ -21,6 +21,7 @@ const config = {
   agua: { ativo: true, intervaloMin: 60, metaCopos: 8, inicio: "08:00", fim: "20:00", puxarCursor: true, mensagem: "Bebeu água, {nome}? ({copos}/{meta})", dias: all, sonecaMin: 15 },
   almoco: { ativo: false, hora: "12:00", mensagem: "Almoço!", dias: all },
   pausas: { olhos2020: false, alongarMin: 0, postura: false, posturaMin: 45, inicio: "08:00", fim: "20:00", dias: all, dormir: false, horaDormir: "23:00" },
+  ia: { ativa: false },
 } as unknown as Config;
 
 function setup() {
@@ -122,5 +123,44 @@ describe("diretor de lembretes", () => {
     d.drinkNow();
     d.summary();
     expect(d.bubble()?.text).toMatch(/^Hoje: 1 de 8 copos de água, Alan\. O último foi às 09:00\./);
+  });
+});
+
+describe("IA opcional (marco 8)", () => {
+  it("a fala da IA aparece num balão com Ok, sem trocar {variáveis}, e some sozinha", () => {
+    const { d, advance } = setup();
+    expect(d.say("Que tal uma salada, {nome}?")).toBe(true);
+    expect(d.bubble()?.text).toBe("Que tal uma salada, {nome}?");
+    expect(d.bubble()?.buttons.map((b) => b.label)).toEqual(["Ok"]);
+    advance(21_000);
+    d.tick();
+    expect(d.bubble()).toBeNull();
+  });
+
+  it("não passa por cima de um lembrete aberto", () => {
+    const { d, advance } = setup();
+    advance(60 * 60_000);
+    d.tick();
+    expect(d.say("oi")).toBe(false);
+    expect(d.bubble()?.buttons.map((b) => b.label)).toEqual(["Sim", "Depois"]);
+  });
+
+  it("comenta depois de beber só com a IA ligada", async () => {
+    vi.useFakeTimers();
+    try {
+      const { d } = setup();
+      const ask = vi.fn(() => Promise.resolve("Mandou bem!"));
+      d.setAiComment(ask);
+      d.drinkNow();
+      expect(ask).not.toHaveBeenCalled(); // IA desligada (padrão)
+
+      d.setConfig({ ...config, ia: { ativa: true } } as unknown as Config);
+      d.drinkNow();
+      expect(ask).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(d.bubble()?.text).toBe("Mandou bem!");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

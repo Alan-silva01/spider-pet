@@ -137,9 +137,30 @@
         </div>
       </section>
 
+      <section id="ia">
+        <h2>IA (opcional)</h2>
+        <p class="muted small">Com a IA ligada, você conversa com o Teia (bandeja → <b>Conversar com o Teia…</b>) e ele comenta quando você bebe água.
+          Vai para a IA só o que você digitar e números do app (copos de hoje, meta e hora). <b>Nunca</b> a sua tela, janelas, arquivos ou teclas.
+          Com ela desligada, o app não usa a internet.</p>
+        <label class="check"><input data-path="ia.ativa" type="checkbox" /> Ligar a IA</label>
+        <div class="grid">
+          <label>Personalidade <input data-path="ia.personalidade" type="text" maxlength="200" /></label>
+          <label>Mensagens por dia <input data-path="ia.limiteMensagensDia" type="number" min="1" max="500" /></label>
+          <label>Modelo <input data-path="ia.modelo" type="text" maxlength="80" placeholder="claude-opus-5-5" /></label>
+        </div>
+        <label>Chave da API (Claude)
+          <span class="row">
+            <input id="ai-key" type="password" autocomplete="off" placeholder="cole a chave aqui" />
+            <button id="ai-key-save" type="button">Guardar</button>
+            <button id="ai-key-delete" type="button">Apagar</button>
+          </span>
+        </label>
+        <p class="muted small">Situação: <span id="ai-key-status" class="pill">…</span> A chave fica no cofre do sistema (Chaves no macOS, Gerenciador de Credenciais no Windows), nunca no arquivo de configuração. Crie uma em console.anthropic.com → API Keys; o uso é cobrado na sua conta de lá.</p>
+      </section>
+
       <section class="later">
         <h2>Em breve</h2>
-        <p class="muted small">Iniciar com o sistema (marco 9). IA opcional, que já vem desligada (marco 8).</p>
+        <p class="muted small">Iniciar com o sistema (marco 9).</p>
       </section>
 
       <section>

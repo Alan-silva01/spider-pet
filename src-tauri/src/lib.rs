@@ -10,6 +10,7 @@
 //! - `cursor`: posição do cursor e áreas clicáveis do balão (marco 3);
 //! - `cursor_pull` + `shortcuts`: a teia puxa o cursor até o "Sim" (marco 4).
 
+mod ai;
 mod config;
 mod cursor;
 mod cursor_pull;
@@ -288,7 +289,11 @@ pub fn run() {
             pull_cursor,
             cancel_pull,
             get_permissions,
-            open_accessibility_settings
+            open_accessibility_settings,
+            ai::ai_key_status,
+            ai::ai_key_save,
+            ai::ai_key_delete,
+            ai::ai_ask
         ])
         .setup(|app| {
             // macOS: app de bandeja, sem ícone no Dock e sem roubar o menu do app ativo.
