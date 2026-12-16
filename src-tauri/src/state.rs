@@ -16,6 +16,8 @@ pub struct AppState {
     /// Aviso da leitura da config (ex.: arquivo corrompido), mostrado uma vez.
     pub startup_warning: Mutex<Option<String>>,
     paused: AtomicBool,
+    /// O personagem está dormindo (a leitura das janelas desacelera).
+    pub sleeping: AtomicBool,
     /// Item "Fazer ele dormir / Acordar" da bandeja, para trocar o texto.
     pub sleep_item: Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>,
     /// Item "Hoje: N de M copos" da bandeja.
@@ -33,6 +35,7 @@ impl AppState {
             raw_monitors: Mutex::new(vec![]),
             startup_warning: Mutex::new(warning),
             paused: AtomicBool::new(false),
+            sleeping: AtomicBool::new(false),
             sleep_item: Mutex::new(None),
             cups_item: Mutex::new(None),
             stats: Mutex::new(stats),

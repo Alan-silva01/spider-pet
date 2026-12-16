@@ -8,10 +8,12 @@
 // (`predictLanding`). Solta quando esse ponto alcança o destino, ou quando o alcance
 // para de crescer (passou do ângulo de maior alcance).
 
-import type { Body, StepEvents } from "../physics/body";
+import type { Body, StepEvents, StepInput } from "../physics/body";
 import { predictLanding, type Rope, ropeAngle } from "../physics/rope";
 import type { World } from "../physics/world";
 import type { WebLine } from "../renderer/frame";
+import type { AnimParams } from "./animator";
+import type { Maneuver } from "./maneuver";
 import { type Aim, aimFor } from "./pose";
 
 export interface SwingPlan {
@@ -30,17 +32,17 @@ export const MAX_SWING_S = 5;
 export const MAX_FLIGHT_S = 5;
 const RETRACT_S = 0.25;
 
-/** Altura da mão acima do pé quando pendurado (em alturas). */
-const HAND_H = 1.0;
+/** Altura das mãos (juntas acima da cabeça) em relação ao pé, pendurado (em alturas). */
+export const HAND_H = 1.13;
 
 /**
  * Escolhe a âncora: no meio do caminho, no topo da área útil daquela coluna.
  * `null` se não dá (destino perto demais, sem teto, tela baixa demais).
  */
-export function planSwing(world: World, body: Body, h: number, targetX: number): SwingPlan | null {
+export function planSwing(world: World, body: Body, h: number, targetX: number, floor?: number): SwingPlan | null {
   const dist = Math.abs(targetX - body.x);
   if (dist < 3 * h) return null;
-  const targetFloor = world.floorBelow(targetX, body.y - 4 * h);
+  const targetFloor = floor ?? world.floorBelow(targetX, body.y - 4 * h, true);
   if (targetFloor === null) return null;
 
   const ax = body.x + (targetX - body.x) * 0.5;
@@ -52,7 +54,7 @@ export function planSwing(world: World, body: Body, h: number, targetX: number):
   let lowestFloor = Infinity;
   for (let i = 0; i <= 16; i++) {
     const x = body.x + ((targetX - body.x) * i) / 16;
-    const f = world.floorBelow(x, ay);
+    const f = world.floorBelow(x, ay, true); // o arco passa na frente das janelas
     if (f !== null) lowestFloor = Math.min(lowestFloor, f);
   }
   if (!Number.isFinite(lowestFloor)) return null;
@@ -62,7 +64,8 @@ export function planSwing(world: World, body: Body, h: number, targetX: number):
   return { anchor: { x: ax, y: ay }, targetX, targetFloor, maxLength };
 }
 
-export class SwingAction {
+export class SwingAction implements Maneuver {
+  readonly label = "balanço";
   phase: SwingPhase = "shoot";
   t = 0;
   rope: Rope | null = null;
@@ -82,11 +85,28 @@ export class SwingAction {
     this.startX = body.x;
   }
 
+  kinematic(): boolean {
+    return false;
+  }
+
+  interruptible(): boolean {
+    return false;
+  }
+
   /** O que a física deve usar neste passo. */
-  input(b: Body): { targetVx: number; rope?: Rope } {
+  input(b: Body): StepInput {
     if (this.phase === "shoot") return { targetVx: 0 };
     // No ar, sem "controle": mantém a velocidade (só gravidade e corda atuam).
-    return { targetVx: b.vx, rope: this.rope ?? undefined };
+    // Pendurado, passa na frente das janelas; no voo, pode pousar em cima delas.
+    return { targetVx: b.vx, rope: this.rope ?? undefined, ignorePlatforms: this.phase === "swing" };
+  }
+
+  params(b: Body): Partial<AnimParams> {
+    return { aim: this.phase === "shoot" ? this.aim(b) : undefined, ropeAngle: this.angle(b) };
+  }
+
+  facing(b: Body): number | null {
+    return this.phase === "swing" || this.phase === "shoot" ? b.dir * 0.12 : null;
   }
 
   /** Depois do passo de física. */
@@ -137,7 +157,7 @@ export class SwingAction {
   }
 
   /** Estado de animação. */
-  get anim(): "web_shoot" | "swing" | "fall" {
+  anim(): "web_shoot" | "swing" | "fall" {
     if (this.phase === "shoot") return "web_shoot";
     if (this.phase === "swing") return "swing";
     return "fall";

@@ -4,7 +4,7 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 5 (balanço).** O Teia (modelo provisório) passeia, corre e **balança na teia** pela tela e entre monitores, e lembra você de beber água, almoçar e fazer pausas. No lembrete de água, ele lança a teia no seu cursor e puxa o ponteiro até o botão **Sim** (quem clica é você). A colisão com janelas abertas chega no Marco 6. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 6 (janelas e paredes).** O Teia (modelo provisório) passeia, corre, **balança na teia**, **sobe pelas bordas da tela**, **lança a teia no topo das janelas abertas** e anda em cima delas (indo junto se você arrastar a janela). Lembra você de beber água, almoçar e fazer pausas, e no lembrete de água puxa o seu cursor até o **Sim** (quem clica é você). Animações do Mixamo e otimização chegam no Marco 7. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -49,8 +49,9 @@ O roteiro de teste manual de cada marco está em [`docs/TESTES_MANUAIS.md`](docs
 | Sistema | Permissão | Para quê | Sem ela |
 |---|---|---|---|
 | macOS | Acessibilidade | a teia mover o seu cursor até o "Sim" | a teia só aponta para o botão |
-| macOS | Gravação de Tela (marco 6) | saber a posição das janelas abertas (nenhuma imagem é capturada) | ele só usa o chão e as bordas dos monitores |
 | Windows | nenhuma | — | janelas de apps abertos como administrador podem não aceitar o cursor movido pelo app |
+
+Para andar em cima das janelas, o app lê só a posição e o tamanho delas (nunca título, conteúdo ou imagem). No macOS isso **não** precisa de Gravação de Tela.
 
 Na primeira vez no macOS, as configurações abrem sozinhas com essa explicação. Em modo de desenvolvimento, o macOS dá a permissão ao **app do terminal** que rodou `npm run tauri dev` (Terminal, iTerm, VS Code...). Depois de liberar, feche e abra o Spider-Pet de novo.
 
@@ -88,7 +89,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 | 3 | Lembrete de água e configurações completas | **pronto** |
 | 4 | Teia e cursor real | **pronto** |
 | 5 | Balanço e física entre telas | **pronto** |
-| 6 | Colisão com janelas abertas | a fazer |
+| 6 | Colisão com janelas abertas | **pronto** |
 | 7 | Acabamento e desempenho | a fazer |
 | 8 | IA opcional | a fazer |
 | 9 | Empacotamento (.exe/.msi/.dmg) e CI | a fazer |
@@ -97,7 +98,8 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 
 - Linux não é suportado.
 - Ainda não há instância única: abrir o app duas vezes cria dois ícones na bandeja.
-- Os lembretes ainda não sabem quando há app em tela cheia ou "Não perturbe" ligado (detecção de tela cheia no Marco 6).
+- Tela cheia: por padrão ele **continua aparecendo** (escolha do usuário). Ligando "Sumir quando um app estiver em tela cheia", ele some e os lembretes esperam. O app não detecta o "Não perturbe" do sistema.
+- No macOS, uma janela em tela cheia de verdade fica num Espaço próprio; as outras janelas (de outros Espaços) não aparecem para ele até você voltar para elas.
 - O Pomodoro opcional ainda não existe.
 - A soneca ("Depois") fica só na memória: se o app reiniciar, o lembrete adiado volta a seguir o intervalo normal.
 - O modelo é **provisório** (feito em código, sem Blender) e as animações são procedurais; os clipes do Mixamo entram no Marco 7.

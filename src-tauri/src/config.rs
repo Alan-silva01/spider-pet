@@ -203,7 +203,9 @@ impl Default for Pausas {
 
 impl Default for Fisica {
     fn default() -> Self {
-        Self { gravidade: 1800.0, colidir_janelas: true, taxa_janelas_hz: 20, ocultar_em_tela_cheia: true }
+        // Tela cheia: desligado por padrão (decisão do usuário em 16/12/2026: ele trabalha
+        // com o editor em tela cheia e quer o Teia aparecendo).
+        Self { gravidade: 1800.0, colidir_janelas: true, taxa_janelas_hz: 10, ocultar_em_tela_cheia: false }
     }
 }
 

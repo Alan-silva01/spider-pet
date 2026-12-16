@@ -16,16 +16,19 @@ import {
   setSleepingLabel, userIdleSeconds,
 } from "../bridge";
 import { rectsIntersect } from "../config/coords";
-import type { Config, Layout } from "../config/types";
+import type { Config, Layout, WindowsSnapshot } from "../config/types";
 import { type Body, type BodyParams, defaultParams, Simulation, stepBody } from "../physics/body";
-import { World } from "../physics/world";
+import { type Platform, World } from "../physics/world";
 import { BOX, BOX_H, BOX_W, type PetFrame } from "../renderer/frame";
 import type { PetHooks, ReminderDirector, ScriptStep } from "../reminders/director";
 import { Animator } from "./animator";
 import { Behavior } from "./behavior";
 import type { Aim } from "./pose";
+import { ClimbAction } from "./climb";
+import { type Maneuver, NO_EVENTS } from "./maneuver";
 import { planSwing, SwingAction } from "./swing";
-import { chooseSwingTarget } from "./targets";
+import { chooseSwingTarget, climbCandidates, pickRandom, zipCandidates } from "./targets";
+import { planZip, ZipAction } from "./zip";
 import { WebAction, type WebOutcome } from "./web";
 
 const BASE_HEIGHT_V = 160;
@@ -63,7 +66,11 @@ export class PetController implements PetHooks {
   private lastIdle = 0;
   private web: WebAction | null = null;
   /** Balanço na teia em andamento (marco 5). */
-  private swing: SwingAction | null = null;
+  private move: Maneuver | null = null;
+  /** Avisado quando as plataformas mudam (desenho de depuração). */
+  onPlatforms: ((p: Platform[]) => void) | null = null;
+  /** Últimas janelas recebidas (reaplicadas se os monitores mudarem). */
+  private osWindows: WindowsSnapshot = { windows: [], fullscreen: [] };
   private webDone: ((o: WebOutcome) => void) | null = null;
   private cursorInFlight = false;
 
@@ -114,11 +121,15 @@ export class PetController implements PetHooks {
   // ---------------------------------------------------------------- PetHooks
 
   canInterrupt(): boolean {
-    return this.running && this.body.grounded && this.anim.state !== "land" && !this.interacting && !this.swing;
+    // Em tela cheia (vídeo, apresentação), os lembretes esperam.
+    if (this.osWindows.fullscreen.length > 0) return false;
+    if (this.move && !this.move.interruptible()) return false;
+    return this.running && this.body.grounded && this.anim.state !== "land" && !this.interacting;
   }
 
   beginInteraction(): void {
     if (this.sleeping) this.wake();
+    if (this.move?.interruptible()) this.move = null; // andando até uma parede: desiste
     this.interacting = true;
     this.script = [];
     this.wakeLoop();
@@ -172,19 +183,59 @@ export class PetController implements PetHooks {
     this.web?.pullFinished(r.status);
   }
 
-  /** Começa um balanço para um destino escolhido pela "IA de movimento". */
-  private startSwing(): void {
-    const target = chooseSwingTarget(this.world, this.body, this.heightV);
-    const plan = target === null ? null : planSwing(this.world, this.body, this.heightV, target);
-    if (!plan) {
-      // Sem balanço possível daqui (tela baixa, destino perto): faz outra coisa.
-      this.behavior.rest(0.3);
+  /** Janelas abertas do sistema mudaram (evento `os-windows`). */
+  setOsWindows(snap: WindowsSnapshot): void {
+    const b = this.body;
+    // Se ele está em pé numa janela e ela foi arrastada, vai junto.
+    const on = b.grounded ? this.world.platformAt(b.x, b.y) : null;
+    const before = on ? this.world.windows.find((w) => w.id === on.windowId) : undefined;
+    this.osWindows = snap;
+    this.world.setWindows(snap.windows, this.heightV);
+    this.onPlatforms?.(this.world.platforms);
+    if (before && !this.move) {
+      const after = snap.windows.find((w) => w.id === before.id);
+      if (after) {
+        const dx = after.rect.x - before.rect.x;
+        const dy = after.rect.y - before.rect.y;
+        if (dx !== 0 || dy !== 0) {
+          b.x += dx;
+          b.y += dy;
+        }
+      }
+    }
+  }
+
+  /** Começa uma manobra escolhida pelo comportamento; se não der, descansa um pouco. */
+  private startManeuver(kind: "swing" | "climb" | "zip"): void {
+    const b = this.body;
+    const h = this.heightV;
+    let m: Maneuver | null = null;
+    if (kind === "swing") {
+      const target = chooseSwingTarget(this.world, b, h);
+      const plan = target === null ? null : planSwing(this.world, b, h, target);
+      if (plan) {
+        b.dir = plan.targetX > b.x ? 1 : -1;
+        m = new SwingAction(plan, b, h, this.config.fisica.gravidade);
+      }
+    } else if (kind === "climb") {
+      const t = pickRandom(climbCandidates(this.world, b, h, this.params.stepUp));
+      if (t) {
+        const ceil = this.world.ceilingAbove(t.wallX - t.dir * 4, b.y) ?? b.y - h * 4;
+        // Na borda da tela (sem topo), para numa altura sorteada e pula de volta.
+        const hangY = t.windowId === null ? ceil + h * 1.2 + Math.random() * Math.max(0, b.y - ceil - h * 2.8) : -Infinity;
+        m = new ClimbAction({ wallX: t.wallX, dir: t.dir, hangY, hangS: 0.8 + Math.random() * 1.6, windowId: t.windowId }, h, this.params);
+      }
+    } else {
+      const to = pickRandom(zipCandidates(this.world, b, h));
+      const plan = to ? planZip(this.world, b, h, to) : null;
+      if (plan) m = new ZipAction(plan, b, h);
+    }
+    if (!m) {
+      this.behavior.rest(0.3); // nada possível daqui: faz outra coisa logo
       return;
     }
-    this.body.dir = plan.targetX > this.body.x ? 1 : -1;
-    this.swing = new SwingAction(plan, this.body, this.heightV, this.config.fisica.gravidade);
-    void frontendLog("info", `balanço: de x=${this.body.x.toFixed(0)} para x=${plan.targetX.toFixed(0)}`);
-    this.anim.request("web_shoot", true);
+    this.move = m;
+    void frontendLog("info", `${m.label}: começou em x=${b.x.toFixed(0)}`);
   }
 
   /** Atualiza a teia a cada quadro; devolve a mira do braço. */
@@ -240,6 +291,8 @@ export class PetController implements PetHooks {
 
   setLayout(layout: Layout): void {
     this.world = new World(layout);
+    this.world.setWindows(this.osWindows.windows, this.heightV);
+    this.move = null;
     // Se o monitor onde ele estava sumiu, cai de novo no principal.
     if (!this.world.isInside(this.body.x, this.body.y)) {
       const spawn = this.world.spawnPoint();
@@ -260,7 +313,7 @@ export class PetController implements PetHooks {
   }
 
   private sleep(reason: Exclude<SleepReason, null>): void {
-    if (this.sleeping || !this.body.grounded || this.swing) return;
+    if (this.sleeping || !this.body.grounded || this.move) return;
     this.sleepReason = reason;
     this.sleepTime = 0;
     this.anim.request("sleep", true);
@@ -317,13 +370,13 @@ export class PetController implements PetHooks {
     if (this.sleeping) this.sleepTime += dt;
     this.advanceScript(Math.min(dt, 0.25));
     const web = this.updateWeb(Math.min(dt, 0.25));
-    const sw = this.swing;
+    const mv = this.move;
 
     const pose = this.anim.update(Math.min(dt, 0.25), {
       speedH: Math.abs(this.body.vx) / this.heightV,
       landImpact: this.landImpact,
-      aim: sw && sw.phase === "shoot" ? sw.aim(this.body) : web.aim,
-      ropeAngle: sw ? sw.angle(this.body) : undefined,
+      aim: web.aim,
+      ...(mv ? mv.params(this.body) : {}),
     });
     this.updateFacing(dt);
 
@@ -340,7 +393,7 @@ export class PetController implements PetHooks {
       anim: this.anim.state,
       bubble: this.director?.bubble() ?? null,
       props: { cup: this.script[0]?.cup === true },
-      web: web.line ?? (sw ? sw.line(this.body) : null),
+      web: web.line ?? (mv ? mv.line(this.body) : null),
     };
     this.dispatch(frame);
 
@@ -377,25 +430,30 @@ export class PetController implements PetHooks {
   private step(dt: number): void {
     const b = this.body;
     let targetVx = 0;
-    if (!this.swing && !this.sleeping && !this.interacting && this.anim.state !== "land") {
+    if (!this.move && !this.sleeping && !this.interacting && this.anim.state !== "land") {
       const action = this.behavior.update(dt);
-      if (action.kind === "swing") this.startSwing();
+      if (action.kind === "swing" || action.kind === "climb" || action.kind === "zip") this.startManeuver(action.kind);
       else targetVx = action.dir * action.speedH * this.heightV;
     }
 
-    const input = this.swing ? this.swing.input(b) : { targetVx };
-    const ev = stepBody(b, input, this.world, this.params, dt);
-    if (this.swing) {
-      this.swing.after(b, ev, dt);
-      if (this.swing.done) {
-        // Terminou: a teia some quando a ponta voltar (já tratado em `line`) e ele descansa.
-        void frontendLog("info", `balanço: pousou em x=${b.x.toFixed(0)} (destino ${this.swing.plan.targetX.toFixed(0)})`);
-        this.swing = null;
-        this.behavior.rest(1 + Math.random() * 1.5);
-      }
+    const mv = this.move;
+    let ev = NO_EVENTS;
+    if (mv && mv.kinematic()) mv.after(b, ev, dt, this.world);
+    else {
+      ev = stepBody(b, mv ? mv.input(b) : { targetVx }, this.world, this.params, dt);
+      mv?.after(b, ev, dt, this.world);
+    }
+    if (mv?.done) {
+      void frontendLog("info", `${mv.label}: terminou em x=${b.x.toFixed(0)}, y=${b.y.toFixed(0)}`);
+      this.move = null;
+      this.behavior.rest(1 + Math.random() * 1.5);
     }
 
-    if (ev.blocked && targetVx !== 0 && !this.swing) this.behavior.blocked(targetVx > 0 ? 1 : -1);
+    if (ev.blocked && targetVx !== 0 && !this.move) {
+      // Bateu na borda da tela andando: às vezes resolve subir por ela.
+      if (Math.random() < 0.4) this.startManeuver("climb");
+      if (!this.move) this.behavior.blocked(targetVx > 0 ? 1 : -1);
+    }
     if (ev.leftGround) this.anim.request("fall", true);
     if (ev.landedSpeed !== null) {
       // Intensidade do pouso: 0 (degrau) a 1 (queda de uma tela inteira).
@@ -407,8 +465,8 @@ export class PetController implements PetHooks {
     }
 
     // Estado de animação a partir da física.
-    if (this.swing) {
-      const want = this.swing.anim;
+    if (this.move) {
+      const want = this.move.anim(b);
       if (this.anim.state !== want) this.anim.request(want, true);
     } else if (!b.grounded) {
       if (b.vy > this.heightV * 0.5) this.anim.request("fall");
@@ -430,9 +488,9 @@ export class PetController implements PetHooks {
     const b = this.body;
     const moving = Math.abs(b.vx) > this.heightV * 0.05;
     // Balançando: de frente (o corpo gira no plano da tela). Em interação: quase de frente.
-    const sw = this.swing;
-    if (sw && (sw.phase === "swing" || sw.phase === "shoot")) {
-      this.facing += (b.dir * 0.12 - this.facing) * (1 - Math.exp(-dt * 10));
+    const special = this.move?.facing(b);
+    if (special !== null && special !== undefined) {
+      this.facing += (special - this.facing) * (1 - Math.exp(-dt * 10));
       return;
     }
     const target = this.interacting ? b.dir * 0.2 : this.sleeping ? b.dir * 0.5 : moving ? b.dir * 1.25 : b.dir * 0.4;

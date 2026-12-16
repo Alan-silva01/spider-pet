@@ -162,3 +162,46 @@ Preparação: `npm run tauri dev`. Com o modo depuração ligado, a caixa de est
 | Data | Sistema | Monitores / escala | Itens que passaram | Observações |
 |---|---|---|---|---|
 | 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude no log do app real: 4 balanços em 2 min, pousos a 0, 13, 16 e 1 v do destino, sem erros; testes automáticos: corda, energia do pêndulo, previsão de pouso, balanço completo para os dois lados e entre 2 monitores de alturas diferentes, sem atravessar o chão e sem passos maiores que 25 v | itens 1 a 12 pendentes de olhar pelo usuário |
+
+## Marco 6: janelas e paredes
+
+Preparação: deixe 2 ou 3 janelas normais abertas (não maximizadas, não em tela cheia), com o topo bem abaixo da barra de menus. Com o modo depuração ligado, os topos onde ele pode ficar aparecem como **linhas verdes**. O terminal mostra "escalada: começou/terminou" e "zip: começou/terminou".
+
+### Escalar
+
+1. [ ] Andando até a borda da tela, às vezes ele **sobe pela borda** (de perfil, mão sobre mão), fica um pouco pendurado e **pula de volta** para o chão.
+2. [ ] Com uma janela que desce até perto do Dock/barra de tarefas, ele às vezes anda até a **lateral** dela, sobe e **fica em pé no topo**.
+3. [ ] Ele não escala janelas que ficam "flutuando" longe do chão.
+
+### Andar em cima das janelas
+
+4. [ ] Às vezes ele **lança a teia** no topo de uma janela e é **puxado até lá** (zip), pousando em pé.
+5. [ ] Em cima da janela ele anda e, chegando na beira, **cai** e pousa no chão (ou em outra janela embaixo).
+6. [ ] Andando no chão, ele **passa na frente** das janelas (não bate nelas).
+7. [ ] **Arraste a janela** com ele em cima: ele vai junto.
+8. [ ] **Feche ou minimize** a janela com ele em cima: ele cai.
+9. [ ] Ponha outra janela **na frente**, cobrindo parte do topo: a linha verde some naquele trecho e ele não para ali.
+10. [ ] Janela **maximizada** não vira plataforma (não há espaço para ele acima dela).
+11. [ ] Balançando na teia, ele passa na frente das janelas sem enganchar; depois de soltar, pode pousar em cima de uma.
+
+### Tela cheia
+
+12. [ ] Padrão: com um app em tela cheia, ele **continua aparecendo** e os lembretes seguem normais.
+13. [ ] Ligando "Sumir quando um app estiver em tela cheia" nas configurações: em tela cheia ele some daquele monitor, aparece de novo ao sair, e um lembrete que vence durante a tela cheia só aparece depois.
+14. [ ] Pausar e retomar pela bandeja com a opção ligada e um app em tela cheia: ele não reaparece por cima da tela cheia.
+
+### Privacidade
+
+15. [ ] No terminal, nenhuma linha mostra título de janela ou nome de app (só "janelas: N visíveis").
+16. [ ] (macOS) Nenhum pedido de Gravação de Tela aparece.
+
+### Com 2 monitores / Windows
+
+17. [ ] Janelas no segundo monitor também viram plataformas; ele escala o degrau entre monitores de alturas diferentes.
+18. [ ] (Windows) Janelas de outras áreas de trabalho virtuais não viram plataformas; a barra de tarefas não é janela.
+
+### Resultado registrado (marco 6)
+
+| Data | Sistema | Monitores / escala | Itens que passaram | Observações |
+|---|---|---|---|---|
+| 16/12/2026 | macOS 26.2 (Apple Silicon) | 1 × 1440×900 pt | verificado pelo Claude: lista de janelas chega (log "janelas: 2 visíveis"); o Antigravity em tela cheia foi detectado corretamente (1440×900); no app real, 4 escaladas de borda seguidas (subiu, pendurou, pulou, pousou), sem erros; custo da leitura 0,5 ms; código Windows (FFI) compila para `x86_64-pc-windows-msvc`; 10 testes automáticos novos (plataformas, mão única, escalada de janela/borda/degrau entre monitores, zip, balanço com janelas) | itens 1 a 18 pendentes de olhar pelo usuário; zip e janelas não foram vistos no app real porque o editor estava em tela cheia (sem janelas com topo livre) |

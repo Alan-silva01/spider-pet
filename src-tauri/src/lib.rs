@@ -15,6 +15,7 @@ mod cursor;
 mod cursor_pull;
 mod idle;
 mod monitors;
+mod os_windows;
 mod shortcuts;
 mod state;
 mod stats;
@@ -94,6 +95,7 @@ fn set_sleeping_label(window: WebviewWindow, state: State<'_, AppState>, sleepin
     if window.label() != windows_manager::pet_label(0) {
         return Err("operação não permitida nesta janela".into());
     }
+    state.sleeping.store(sleeping, std::sync::atomic::Ordering::Relaxed);
     if let Some(item) = state.sleep_item.lock().unwrap().as_ref() {
         item.set_text(if sleeping { "Acordar" } else { "Fazer ele dormir" }).map_err(|e| e.to_string())?;
     }
@@ -305,6 +307,7 @@ pub fn run() {
             app.manage(cursor::HitRegions::default());
             app.manage(cursor::CursorTracker::default());
             app.manage(cursor_pull::PullState::default());
+            app.manage(os_windows::FullscreenState::default());
 
             let handle = app.handle().clone();
             tray::setup_tray(&handle)?;
@@ -315,6 +318,7 @@ pub fn run() {
                 tray::open_settings(&handle);
             }
             windows_manager::spawn_monitor_watcher(handle.clone());
+            os_windows::spawn_watcher(handle.clone());
             cursor::spawn_hit_test(handle);
             Ok(())
         })

@@ -354,18 +354,50 @@ export function swingPose(t: number, ropeAngle: number): Pose {
   // Pé em relação ao quadril: (0, −H) girado por a → (H sin a, −H cos a).
   p.offset = [-HIP_H * Math.sin(a), -(HIP_H - HIP_H * Math.cos(a)), 0];
   const kick = Math.sin(t * 3.2);
-  p.joints.spine = [-0.06, 0, 0];
-  p.joints.head = [-0.15, 0, -a * 0.3];
-  p.joints.upperArmL = [0, 0, Math.PI - 0.08];
+  // As duas mãos se encontram acima da cabeça, no eixo do corpo (ombros a ±0,135,
+  // braço de ~0,37 → inclinação de asin(0,135/0,37) ≈ 0,37 rad para dentro).
+  // A ponta da teia fica nesse ponto (SWING_HAND_H no swing.ts).
+  p.joints.spine = [0, 0, 0];
+  p.joints.head = [-0.25, 0, 0];
+  p.joints.upperArmL = [0, 0, Math.PI + 0.37];
+  p.joints.upperArmR = [0, 0, -(Math.PI + 0.37)];
   p.joints.foreArmL = [0, 0, 0];
+  p.joints.foreArmR = [0, 0, 0];
   p.joints.handL = [0, 0, 0];
-  p.joints.upperArmR = [-0.4, 0, -0.9];
-  p.joints.foreArmR = [-0.9, 0, 0];
+  p.joints.handR = [0, 0, 0];
   p.joints.thighL = [-0.25 + kick * 0.15, 0, 0.04];
   p.joints.thighR = [-0.05 - kick * 0.15, 0, -0.04];
   p.joints.shinL = [0.45, 0, 0];
   p.joints.shinR = [0.6, 0, 0];
   p.joints.footL = [0.35, 0, 0];
   p.joints.footR = [0.35, 0, 0];
+  return p;
+}
+
+// ------------------------------------------------------------------ escalada (marco 6)
+
+/**
+ * Subindo pela parede, de perfil e olhando para ela (o controlador vira o corpo).
+ * Mão sobre mão: um braço estica para cima enquanto o outro puxa; os joelhos sobem
+ * alternados. `phase` avança só enquanto sobe; parado, ele só respira.
+ * Rotação X negativa = para a frente (na direção da parede).
+ */
+export function climbPose(phase: number, clock: number): Pose {
+  const p = zeroPose();
+  const s = Math.sin(phase);
+  const breathe = Math.sin(clock * 2) * 0.03;
+  p.joints.spine = [-0.12, 0, 0];
+  p.joints.chest = [-0.05 + breathe, 0, 0];
+  p.joints.head = [-0.35, 0, 0]; // olhando para cima
+  p.joints.upperArmL = [-2.65 - 0.4 * s, 0, 0.12];
+  p.joints.upperArmR = [-2.65 + 0.4 * s, 0, -0.12];
+  p.joints.foreArmL = [-0.35 - 0.45 * Math.max(0, -s), 0, 0];
+  p.joints.foreArmR = [-0.35 - 0.45 * Math.max(0, s), 0, 0];
+  p.joints.thighL = [-0.85 + 0.45 * s, 0, 0.06];
+  p.joints.thighR = [-0.85 - 0.45 * s, 0, -0.06];
+  p.joints.shinL = [1.25 - 0.3 * s, 0, 0];
+  p.joints.shinR = [1.25 + 0.3 * s, 0, 0];
+  p.joints.footL = [-0.25, 0, 0];
+  p.joints.footR = [-0.25, 0, 0];
   return p;
 }

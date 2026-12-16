@@ -37,6 +37,8 @@ export interface StepInput {
   targetVx: number;
   /** Pendurado na teia (marco 5). */
   rope?: Rope;
+  /** Atravessa o topo das janelas (pendurado na teia, por exemplo). */
+  ignorePlatforms?: boolean;
 }
 
 export interface StepEvents {
@@ -80,7 +82,7 @@ export function stepBody(b: Body, input: StepInput, world: World, p: BodyParams,
   let moveOk = world.isInside(lead, b.y);
   if (moveOk && b.grounded) {
     // Andando: se o chão à frente está mais alto que um degrau, é parede.
-    const f = world.floorBelow(nx, b.y - p.stepUp);
+    const f = world.floorBelow(nx, b.y - p.stepUp, input.ignorePlatforms);
     if (f !== null && f < b.y - p.stepUp) moveOk = false;
   }
   if (moveOk) {
@@ -92,7 +94,7 @@ export function stepBody(b: Body, input: StepInput, world: World, p: BodyParams,
 
   // Vertical.
   if (b.grounded) {
-    const f = world.floorBelow(b.x, b.y - p.stepUp);
+    const f = world.floorBelow(b.x, b.y - p.stepUp, input.ignorePlatforms);
     if (f === null || f > b.y + FLOOR_SNAP) {
       // O chão sumiu (passou para um monitor mais baixo): começa a cair.
       b.grounded = false;
@@ -131,7 +133,7 @@ export function stepBody(b: Body, input: StepInput, world: World, p: BodyParams,
     }
 
     // Varredura contínua: procura chão entre a altura anterior e a nova (sem atravessar).
-    const f = world.floorBelow(b.x, prevY);
+    const f = world.floorBelow(b.x, prevY, input.ignorePlatforms);
     if (b.vy >= 0 && f !== null && f <= ny) {
       b.y = f;
       ev.landedSpeed = b.vy;

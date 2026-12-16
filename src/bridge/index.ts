@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Bootstrap, Config, Layout, RectV, Stats, TrayAction, WaterAnswer } from "../config/types";
+import type { Bootstrap, Config, Layout, RectV, Stats, TrayAction, WaterAnswer, WindowsSnapshot } from "../config/types";
 import type { PetFrame } from "../renderer/frame";
 
 export const getBootstrap = () => invoke<Bootstrap>("get_bootstrap");
@@ -72,6 +72,9 @@ export const onFrame = (fn: (f: PetFrame) => void): Promise<UnlistenFn> =>
 
 export const onConfigChanged = (fn: (c: Config) => void): Promise<UnlistenFn> =>
   listen<Config>("config-changed", (e) => fn(e.payload));
+export const onOsWindows = (fn: (s: WindowsSnapshot) => void): Promise<UnlistenFn> =>
+  listen<WindowsSnapshot>("os-windows", (e) => fn(e.payload));
+
 export const onLayoutChanged = (fn: (l: Layout) => void): Promise<UnlistenFn> =>
   listen<Layout>("layout-changed", (e) => fn(e.payload));
 export const onPaused = (fn: (paused: boolean) => void): Promise<UnlistenFn> =>

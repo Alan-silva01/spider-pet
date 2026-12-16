@@ -7,6 +7,7 @@ import type { Layout, MonitorV } from "../config/types";
 export class DebugOverlay {
   private root: HTMLDivElement | null = null;
   private liveBox: HTMLDivElement | null = null;
+  private platBox: HTMLDivElement | null = null;
 
   constructor(private readonly parent: HTMLElement) {}
 
@@ -23,6 +24,26 @@ export class DebugOverlay {
       this.parent.append(this.liveBox);
     }
     this.liveBox.textContent = text;
+  }
+
+  /** Topos de janelas onde ele pode ficar (marco 6), em verde. `null` esconde. */
+  platforms(list: { x1: number; x2: number; y: number }[] | null, monitor: MonitorV | undefined): void {
+    this.platBox?.remove();
+    this.platBox = null;
+    if (!list || !monitor) return;
+    const box = document.createElement("div");
+    for (const p of list) {
+      const a = toLocalCss(monitor, { x: p.x1, y: p.y });
+      const b = toLocalCss(monitor, { x: p.x2, y: p.y });
+      const el = document.createElement("div");
+      el.className = "debug-platform";
+      el.style.left = `${a.x}px`;
+      el.style.top = `${a.y - 1}px`;
+      el.style.width = `${b.x - a.x}px`;
+      box.append(el);
+    }
+    this.parent.append(box);
+    this.platBox = box;
   }
 
   render(enabled: boolean, layout: Layout, monitor: MonitorV | undefined, platform: string): void {

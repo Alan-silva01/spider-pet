@@ -96,6 +96,46 @@ O corpo gira no **quadril** para ficar alinhado com a corda (`hips.z = −ângul
 
 `chooseSwingTarget`: candidatos são o meio e os quartos dos **outros** monitores (peso 2,5×) e os dois lados do monitor atual (peso 1×), todos a pelo menos 3 h de distância, com peso maior quanto mais longe (até 3×). Um sorteio entre eles evita ficar previsível. O comportamento escolhe "balançar" com peso 1,6, contra 4 para parado, 4 para andar e 1 para correr, sem repetir a mesma ação três vezes.
 
+## Janelas e paredes (marco 6)
+
+### Plataformas de mão única
+
+O **topo** de cada janela aberta vira uma plataforma (`computePlatforms`):
+
+- vale só a parte **visível**: trechos cobertos por uma janela da frente (que contém aquele y) são removidos;
+- precisa de espaço para o corpo: o topo tem que estar ao menos 1,05 h abaixo do topo da área útil (janela maximizada não vira plataforma);
+- trechos com menos de 0,5 h de largura são descartados.
+
+"Mão única": andando no chão ele **passa na frente** das janelas (elas não são paredes), e subindo ele as atravessa. Só pousa em cima **caindo** (mesma varredura contínua do chão: `floorBelow` olha as plataformas com y ≥ altura anterior). Andando em cima até a beira, o chão "some" e ele cai. Pendurado na teia (`ignorePlatforms`), passa na frente delas; no voo depois de soltar, pode pousar em cima de uma.
+
+**Ir junto com a janela**: quando chega uma lista nova e ele está em pé numa plataforma, o deslocamento da janela dona (mesmo `id`) é somado à posição dele. Se a janela fechar, ele cai.
+
+### Escalada (`ClimbAction`)
+
+```
+ parede (borda da tela ou lateral de janela)
+   ┃  ← passa por cima quando do outro lado já há chão na altura do pé
+   ┃🕷  sobe a 0,75 h/s (ritmo mão sobre mão: 0,45–1,2 × )
+   ┃
+ ──┸── chão  ← anda até encostar (0,55 h/s)
+```
+
+- **Paredes candidatas** (`climbCandidates`), sempre no mesmo chão onde ele anda (sem buracos no caminho):
+  - bordas da tela: no fim do chão andável a tela acaba (a borda exata é a do monitor);
+  - degrau entre monitores de alturas diferentes (sobe do mais baixo para o chão do mais alto);
+  - laterais de janelas que descem até 0,5 h do pé, com o topo ao menos 1,2 h acima dele, lateral visível (nenhuma janela da frente cobrindo) e plataforma logo depois da borda.
+- **Passar por cima**: a cada passo, confere o ponto do outro lado da parede (1,6 × meia largura) na altura do pé. Se ali há chão a até um degrau de distância (e ele já subiu mais que dois degraus), faz um arco de 0,4 s até lá.
+- **Sem topo** (borda externa da tela): sobe até uma altura sorteada (entre 1,2 h abaixo do teto e 1,6 h acima do chão) ou até o teto, fica pendurado de 0,8 a 2,4 s e pula para longe da parede (vx = 1,1 h/s, vy = −1,2 h/s).
+- Andando normalmente e batendo numa borda da tela, há 40% de chance de ele resolver subir.
+
+### Zip (`ZipAction`)
+
+Lança a teia (0,25 s) num ponto do topo de uma janela e é puxado até lá em 0,4–1,1 s (≈ 6 h/s), num arco de 0,35 h, começando rápido e freando no fim; pousa em pé na plataforma. Só se o destino está ao menos 1,2 h acima, a até 9 h de distância, com o caminho todo dentro da tela.
+
+### Comportamento
+
+Pesos: parado 4, andar 4, correr 1, balançar 1,4, escalar 1,2, zip 1. Se a manobra sorteada não é possível dali (sem parede, sem janela, tela baixa), ele descansa 0,3 s e sorteia de novo.
+
 ## Próximos marcos
 
-- Marco 6: colisão com janelas (swept AABB, escorregar na parede), âncoras nas bordas de janelas.
+- Marco 7: animações do Mixamo (escalar, balançar e pousar de verdade) e otimização de CPU.

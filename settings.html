@@ -17,7 +17,7 @@
       <section id="welcome" class="welcome" hidden>
         <h2>Bem-vindo ao Spider-Pet</h2>
         <p>O Teia vai morar na sua tela e lembrar você de beber água, almoçar e fazer pausas.</p>
-        <p>No macOS, duas permissões deixam ele fazer tudo. As duas são opcionais: sem elas, ele continua funcionando, só faz menos coisas.</p>
+        <p>No macOS, a permissão de Acessibilidade deixa a teia puxar o seu cursor até o "Sim". Ela é opcional: sem ela, a teia só aponta para o botão.</p>
         <button id="welcome-ok" type="button" class="primary">Entendi</button>
       </section>
 
@@ -32,13 +32,7 @@
             </div>
             <button id="perm-ax-open" type="button">Abrir Ajustes</button>
           </div>
-          <div class="perm">
-            <div>
-              <strong>Gravação de Tela</strong> <span class="pill">ainda não usada</span>
-              <p class="muted small">No marco 6, serve só para saber <b>onde estão as janelas abertas</b> (posição e tamanho), para ele esbarrar nelas.
-                Nenhuma imagem da tela é capturada nem enviada. Sem ela, ele só usa o chão e as bordas dos monitores.</p>
-            </div>
-          </div>
+          <p class="muted small">Para andar em cima das janelas, ele lê só a <b>posição e o tamanho</b> delas. Isso não precisa de permissão (nem de Gravação de Tela) e nada da tela é capturado.</p>
           <p class="muted small">Rodando em modo de desenvolvimento (<code>npm run tauri dev</code>), o macOS pede a permissão para o app do terminal (Terminal, iTerm, VS Code...), não para o Spider-Pet. Depois de liberar, feche e abra o app de novo.</p>
         </div>
         <div id="perms-win" hidden>
@@ -124,8 +118,8 @@
           <label>Gravidade <input data-path="fisica.gravidade" type="number" min="200" max="6000" step="100" /></label>
           <label>Leitura das janelas (vezes/s) <input data-path="fisica.taxaJanelasHz" type="number" min="5" max="30" /></label>
         </div>
-        <label class="check"><input data-path="fisica.colidirJanelas" type="checkbox" /> Esbarrar nas janelas abertas (marco 6)</label>
-        <label class="check"><input data-path="fisica.ocultarEmTelaCheia" type="checkbox" /> Esconder com app em tela cheia (marco 6)</label>
+        <label class="check"><input data-path="fisica.colidirJanelas" type="checkbox" /> Andar em cima das janelas abertas e subir por elas (só a posição e o tamanho delas são lidos; nunca o título ou o conteúdo)</label>
+        <label class="check"><input data-path="fisica.ocultarEmTelaCheia" type="checkbox" /> Sumir quando um app estiver em tela cheia (vídeo, apresentação). Os lembretes esperam você sair da tela cheia.</label>
       </section>
 
       <section>

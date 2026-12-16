@@ -60,6 +60,18 @@ export interface MonitorV {
   physicalHeight: number;
 }
 
+/** Janela aberta do sistema: só posição e tamanho (nunca título ou conteúdo). */
+export interface OsWindow {
+  id: number;
+  rect: RectV;
+}
+
+/** Janelas da frente para o fundo + monitores em tela cheia. */
+export interface WindowsSnapshot {
+  windows: OsWindow[];
+  fullscreen: number[];
+}
+
 export interface Layout {
   monitors: MonitorV[];
   union: RectV;

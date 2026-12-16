@@ -13,6 +13,7 @@
 │ stats.rs         stats.json: copos por dia, agenda dos lembretes   │
 │ cursor.rs        posição do cursor; áreas clicáveis do balão       │
 │ cursor_pull.rs   puxar o cursor com easing; cancelamento           │
+│ os_windows.rs    janelas abertas (posição/tamanho) e tela cheia    │
 │ shortcuts.rs     Esc global, só durante a puxada                   │
 │ state.rs         estado compartilhado (config, layout, pausa)      │
 └───────────────▲───────────────────────────────┬───────────────────┘
@@ -135,7 +136,24 @@ Trocar por um .glb do Mixamo (marco 7) troca só `hero-model.ts` e a origem das 
 - **Mover**: macOS com `enigo` (gera eventos reais de movimento, por isso precisa de Acessibilidade; coordenadas em pontos = v). Windows com `SetCursorPos` em pixels físicos (v × escala do principal), porque o `enigo` 0.6 no Windows só acerta o monitor principal.
 - **"Digitando"**: macOS mede o tempo desde a última tecla (inclui Shift/Ctrl). No Windows não existe essa medida sem ler o teclado; a estimativa é: a última entrada foi bem depois do último movimento do mouse → foi teclado.
 - A teia é desenhada em SVG (`renderer/web-layer.ts`) em cada janela por onde passa; o controlador manda o quadro também para os monitores que a teia cruza.
-- Ainda não verifica tela cheia antes de puxar (detecção de tela cheia no marco 6).
+- Com "Sumir em tela cheia" ligado, nenhum lembrete (e portanto nenhuma puxada) acontece durante a tela cheia.
+
+## Janelas do sistema (marco 6)
+
+```
+ thread "os-windows" (10×/s; 1×/s dormindo; parada se pausado ou com as opções desligadas)
+   macOS:   CGWindowListCopyWindowInfo(na tela, sem área de trabalho) → camada 0, outro processo, alpha > 0
+   Windows: EnumWindows → visível, não minimizada, não "cloaked", sem WS_EX_TOOLWINDOW/NOACTIVATE,
+            sem Progman/WorkerW/barra de tarefas; DwmGetWindowAttribute(EXTENDED_FRAME_BOUNDS) → px ÷ escala
+   → descarta < 120×60 v e fora dos monitores; no máximo 48 (as da frente)
+   → tela cheia: a janela mais à frente que toca o monitor cobre ele inteiro (±2 v)
+   → mudou? emit_to("pet-0", "os-windows", { windows: [{id, rect}], fullscreen: [ids] })
+```
+
+- **Privacidade**: só `id` (número da janela), posição e tamanho saem do Rust. Nunca título, nome do app, conteúdo ou imagem. No log, só a contagem. No macOS, a posição e o tamanho não exigem Gravação de Tela (só os títulos exigiriam, e não são lidos). No Windows, o nome da **classe** da janela é lido só para descartar a área de trabalho e a barra de tarefas, e não sai da função.
+- **Custo** medido no macOS: 0,5 ms por leitura (com 2 janelas). A 10×/s ≈ 0,5% de um núcleo.
+- **Tela cheia** (`fisica.ocultarEmTelaCheia`, padrão **desligado** por decisão do usuário, que usa o editor em tela cheia): ligado, a janela do pet daquele monitor é escondida (`apply_visibility`, que também respeita a pausa) e `canInterrupt()` devolve falso, então os lembretes esperam.
+- `fisica.colidirJanelas` desligado: a lista vai vazia (sem plataformas nem paredes de janela).
 
 ## Configuração
 
@@ -180,6 +198,7 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 | `stats-changed` | `Stats` | copo registrado ou silêncio mudou |
 | `bubble-target` | `{ key, x, y }` | janela que desenha o balão → pet-0: centro do botão "Sim" (v) |
 | `cursor-pull` | `{ status, reason }` | fim da puxada: `done`, `cancelled` ou `error` |
+| `os-windows` | `{ windows: [{ id, rect }], fullscreen: [ids] }` | Rust → pet-0: janelas abertas mudaram |
 
 ## Segurança (estado no marco 1)
 

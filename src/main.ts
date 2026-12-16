@@ -9,7 +9,7 @@
 import "./ui/pet.css";
 import {
   forwardErrors, frontendLog, getBootstrap, getStats, onBubbleAnswer, onBubbleTarget, onConfigChanged, onCursorPull, onFrame,
-  onLayoutChanged, onPaused, onStatsChanged, onTrayAction, sendBubbleAnswer, sendBubbleTarget,
+  onLayoutChanged, onOsWindows, onPaused, onStatsChanged, onTrayAction, sendBubbleAnswer, sendBubbleTarget,
 } from "./bridge";
 import { PetController } from "./character/controller";
 import { ReminderDirector } from "./reminders/director";
@@ -114,6 +114,9 @@ async function start(): Promise<void> {
       controller.onPullResult(r);
     });
     await onStatsChanged((s) => director?.setStats(s));
+    controller.onPlatforms = (p) => debug.platforms(state.config.debug ? p : null, monitor());
+    // Janelas abertas (só posição e tamanho) → plataformas, paredes e tela cheia.
+    await onOsWindows((snap) => controller.setOsWindows(snap));
     if (!boot.paused) controller.start();
   }
 

@@ -130,7 +130,8 @@ pub fn rebuild_pet_windows(app: &AppHandle) -> Layout {
         };
         match result {
             Ok(w) => {
-                if !paused {
+                let hidden = paused || app.state::<crate::os_windows::FullscreenState>().0.lock().unwrap().contains(&m.id);
+                if !hidden {
                     let _ = w.show();
                 }
             }
@@ -152,14 +153,6 @@ pub fn rebuild_pet_windows(app: &AppHandle) -> Layout {
 }
 
 /// Mostra ou esconde todas as janelas do personagem.
-pub fn set_pets_visible(app: &AppHandle, visible: bool) {
-    for (label, window) in app.webview_windows() {
-        if monitor_id_from_label(&label).is_some() {
-            let _ = if visible { window.show() } else { window.hide() };
-        }
-    }
-}
-
 /// Vigia de monitores: compara a lista crua a cada 2 s e reconstrói se mudou.
 pub fn spawn_monitor_watcher(app: AppHandle) {
     std::thread::Builder::new()

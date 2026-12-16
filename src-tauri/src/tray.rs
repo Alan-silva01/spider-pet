@@ -5,7 +5,6 @@
 //! `tray-action` para o frontend ("Beber água" e "Resumo" ganham lógica no marco 3).
 
 use crate::state::AppState;
-use crate::windows_manager::set_pets_visible;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -46,7 +45,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let state = app.state::<AppState>();
                 let paused = !state.is_paused();
                 state.set_paused(paused);
-                set_pets_visible(app, !paused);
+                crate::os_windows::apply_visibility(app);
                 let _ = pause_item.set_text(if paused { "Retomar" } else { "Pausar" });
                 let _ = app.emit("pet-paused", paused);
             }

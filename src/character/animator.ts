@@ -6,14 +6,14 @@
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
 import {
-  type Aim, blendPoses, celebratePose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
+  type Aim, blendPoses, celebratePose, climbPose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
   sleepPose, smoothstep, stretchPose, wavePose,
 } from "./pose";
 
 export type AnimState =
   | "idle" | "locomotion" | "fall" | "land" | "sleep"
   | "wave" | "drink" | "celebrate" | "sad" | "stretch"
-  | "web_shoot" | "pull" | "swing";
+  | "web_shoot" | "pull" | "swing" | "climb";
 
 /** Tempo de transição ao ENTRAR em cada estado (s). Faixa pedida: 0,1 a 0,4 s. */
 export const FADE_IN: Record<AnimState, number> = {
@@ -30,6 +30,7 @@ export const FADE_IN: Record<AnimState, number> = {
   web_shoot: 0.1,
   pull: 0.15,
   swing: 0.12,
+  climb: 0.15,
 };
 
 /** Tempo mínimo em cada estado antes de aceitar outra troca (s). */
@@ -47,6 +48,7 @@ export const MIN_TIME: Record<AnimState, number> = {
   web_shoot: 0.2,
   pull: 0.2,
   swing: 0.1,
+  climb: 0.1,
 };
 
 export interface AnimParams {
@@ -58,6 +60,8 @@ export interface AnimParams {
   aim?: Aim;
   /** Ângulo da corda no balanço (rad). */
   ropeAngle?: number;
+  /** Velocidade do ciclo de escalada (0 = parado na parede). */
+  climbRate?: number;
 }
 
 export class Animator {
@@ -66,6 +70,7 @@ export class Animator {
   stateTime = 0;
   /** Relógio global (s), usado pelos geradores com movimento contínuo. */
   clock = 0;
+  private climbPhase = 0;
   /** Fase do ciclo de passos (rad). Avança com a distância, não com o tempo. */
   phase = 0;
   private from: Pose | null = null;
@@ -88,6 +93,7 @@ export class Animator {
     // Passada ≈ 0,7 altura por ciclo (2π) andando; um pouco maior correndo.
     const stride = 0.7 + Math.min(1, params.speedH / 1.6) * 0.5;
     this.phase = (this.phase + (params.speedH * dt * Math.PI * 2) / stride) % (Math.PI * 2);
+    this.climbPhase = (this.climbPhase + dt * 3.2 * (params.climbRate ?? 0)) % (Math.PI * 2);
 
     const target = this.poseFor(params);
     const fade = FADE_IN[this.state];
@@ -133,6 +139,8 @@ export class Animator {
         return pullPose(this.stateTime, params.aim ?? { angle: 2.4, side: "L" });
       case "swing":
         return swingPose(this.clock, params.ropeAngle ?? 0);
+      case "climb":
+        return climbPose(this.climbPhase, this.clock);
     }
   }
 }
