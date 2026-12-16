@@ -184,7 +184,7 @@ describe("descer da parede", () => {
     const y0 = b.y;
     // Lançando: não cai da parede.
     for (let i = 0; i < 10; i++) {
-      if (s.kinematic()) s.after(b, NO_EVENTS, FIXED_DT, world);
+      if (s.kinematic()) s.after(b, NO_EVENTS, FIXED_DT);
     }
     expect(b.y).toBe(y0);
     run(world, b, s);
