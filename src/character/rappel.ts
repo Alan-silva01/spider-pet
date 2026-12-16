@@ -8,6 +8,7 @@ import type { World } from "../physics/world";
 import type { WebLine } from "../renderer/frame";
 import type { AnimParams, AnimState } from "./animator";
 import type { Maneuver } from "./maneuver";
+import { climbFacing } from "./climb";
 import { HAND_H } from "./swing";
 
 export type RappelPhase = "shoot" | "out" | "lower" | "drop" | "done";
@@ -112,7 +113,7 @@ export class RappelAction implements Maneuver {
   }
 
   facing(): number | null {
-    if (this.phase === "shoot") return this.wallDir * Math.PI;
+    if (this.phase === "shoot") return climbFacing(this.wallDir);
     // Pendurado no fio, vira de frente para você.
     return this.phase === "drop" ? null : -this.wallDir * 0.15;
   }

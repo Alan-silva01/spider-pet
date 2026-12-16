@@ -171,7 +171,7 @@ Preparação: deixe 2 ou 3 janelas normais abertas (não maximizadas, não em te
 
 ### Escalar
 
-1. [ ] Andando até a borda da tela, às vezes ele **sobe pela borda**: de costas para você, braços e pernas abertos em X, a mão e o pé do lado da borda **encostando na borda**, mãos e pés grudados (sem escorregar) enquanto o corpo sobe.
+1. [ ] Andando até a borda da tela, às vezes ele **sobe pela borda**: de perfil, **olhando para a borda** (a parede), as mãos encostando nela, mão sobre mão como numa escada, sem escorregar enquanto o corpo sobe.
 1a. [ ] Pendurado, ele olha para você por cima do ombro e desce de um destes jeitos: **pula**, **desce num fio de teia** ou **lança a teia e sai balançando** para dentro da tela.
 2. [ ] Com uma janela que desce até perto do Dock/barra de tarefas, ele às vezes anda até a **lateral** dela, sobe e **fica em pé no topo**.
 3. [ ] Ele não escala janelas que ficam "flutuando" longe do chão.

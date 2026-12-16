@@ -38,7 +38,7 @@
 | sad | Sad Idle | todo | |
 | stretch | Arm Stretching | 0,4 a 5,6 s | |
 | dance | Dancing Twerk | 0,2 a 4,2 s | ação rara do comportamento |
-| climb | Climbing Ladder | todo | de costas para a câmera; sobe 0,32 h/s |
+| climb | Climbing Ladder | todo | no Mixamo vem virado meia-volta (`turn` desfaz); no app fica **de perfil, olhando para a borda da tela**, a 0,24 h dela (a mão encosta na borda); sobe 0,32 h/s |
 | swing (pendurado) | Hanging Idle | 0 a 2 s | corpo girado no quadril pela corda |
 
 Continuam procedurais (`pose.ts`): `web_shoot` e `pull` (o braço precisa **mirar** no alvo) e os que não têm clipe. Se o JSON não tiver um clipe, o animador usa a pose procedural.

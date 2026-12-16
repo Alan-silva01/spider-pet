@@ -93,3 +93,29 @@ describe("animações do Mixamo no Teia", () => {
     expect(clip("run")!.strideH).toBeGreaterThan(clip("walk")!.strideH!);
   });
 });
+
+describe("escalada com a escada do Mixamo", () => {
+  for (const dir of [1, -1] as const) {
+    it(`olha para a parede e a mão chega na borda (parede à ${dir === 1 ? "direita" : "esquerda"})`, async () => {
+      const { climbFacing } = await import("./climb");
+      const c = clip("climb")!;
+      const facing = new THREE.Group();
+      facing.add(hero.root);
+      facing.rotation.y = climbFacing(dir);
+      let reach = 0;
+      for (let i = 0; i < 12; i++) {
+        hero.applyPose(sampleClip(c, (c.duration * i) / 12));
+        facing.updateMatrixWorld(true);
+        // Para onde o peito aponta (eixo +Z do peito) na tela.
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hero.joints.chest.getWorldQuaternion(new THREE.Quaternion()));
+        expect(Math.sign(fwd.x), "peito virado para a parede").toBe(dir);
+        expect(Math.abs(fwd.z), "de perfil (não de frente nem de costas)").toBeLessThan(0.5);
+        for (const h of ["handL", "handR"] as const) reach = Math.max(reach, dir * hero.joints[h].getWorldPosition(new THREE.Vector3()).x);
+      }
+      // Centro da mão a ~0,21–0,24 da linha do corpo; a parede fica a 0,24 (a luva encosta).
+      expect(reach).toBeGreaterThan(0.2);
+      expect(reach).toBeLessThan(0.26);
+      holder.add(hero.root);
+    });
+  }
+});

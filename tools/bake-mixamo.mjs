@@ -50,7 +50,9 @@ const CLIPS = [
   { file: "Sad Idle", name: "sad", loop: true, inPlace: "xz" },
   { file: "Arm Stretching", name: "stretch", loop: false, inPlace: "xz", seg: [0.4, 5.6] },
   { file: "Dancing Twerk", name: "dance", loop: true, inPlace: "xz", seg: [0.2, 4.2] },
-  { file: "Climbing Ladder", name: "climb", loop: true, inPlace: "xyz", climb: true },
+  // No Mixamo o boneco da escada está virado meia-volta (de frente para a escada, de
+  // costas para a câmera). "turn" desfaz isso: o clipe fica olhando para +Z como os outros.
+  { file: "Climbing Ladder", name: "climb", loop: true, inPlace: "xyz", climb: true, turn: true },
   // Pendurado: as mãos ficam onde a teia prende; o corpo não sobe (y do quadril zerado).
   { file: "Hanging Idle", name: "hang", loop: true, inPlace: "xyz0", seg: [0, 2.0] },
 ];
@@ -204,6 +206,14 @@ function bake(dir, spec, analyze) {
     rise = last[1] - first[1];
     const mean = frames.reduce((a, f) => a + f.offset[1], 0) / frames.length;
     for (const f of frames) f.offset[1] = r3(f.offset[1] - mean);
+  }
+  // Desfaz uma meia-volta do clipe inteiro (gira o quadril π em torno de Y).
+  if (spec.turn) {
+    const ry = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    for (const f of frames) {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...f.joints.hips, "XYZ"));
+      f.joints.hips = eul(ry.clone().multiply(q));
+    }
   }
   // Espelhar (esquerda ↔ direita): troca os lados e inverte as rotações em Y e Z.
   if (spec.mirror) {

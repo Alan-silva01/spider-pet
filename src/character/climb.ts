@@ -18,12 +18,20 @@ import { CLIMB_FACING, CLIMB_GAIT_W, CLIMB_SPEED_H, CLIMB_WALL_DIST } from "./po
  * Ritmo da subida. Com o clipe "Climbing Ladder" do Mixamo: a velocidade medida no
  * clipe (as mãos ficam paradas nos "degraus"); sem ele, a da pose procedural.
  */
-function climbRhythm(): { speedH: number; gaitW: number; wallDist: number } {
+function climbRhythm(): { speedH: number; gaitW: number; wallDist: number; facing: number } {
   const c = clip("climb");
-  if (c?.climbSpeedH) return { speedH: c.climbSpeedH, gaitW: (2 * Math.PI) / c.duration, wallDist: 0.2 };
-  return { speedH: CLIMB_SPEED_H, gaitW: CLIMB_GAIT_W, wallDist: CLIMB_WALL_DIST };
+  // Com a escada do Mixamo: de PERFIL, olhando para a parede (a borda da tela). As mãos
+  // agarram ~0,22 altura à frente do corpo (medido no modelo); a luva encosta a 0,24.
+  if (c?.climbSpeedH) return { speedH: c.climbSpeedH, gaitW: (2 * Math.PI) / c.duration, wallDist: 0.24, facing: Math.PI / 2 };
+  // Sem o clipe: a pose procedural, de costas, em X.
+  return { speedH: CLIMB_SPEED_H, gaitW: CLIMB_GAIT_W, wallDist: CLIMB_WALL_DIST, facing: CLIMB_FACING };
 }
 const RHYTHM = climbRhythm();
+
+/** Para onde ele vira na parede (rad), conforme o lado da parede. */
+export function climbFacing(dir: 1 | -1): number {
+  return dir * RHYTHM.facing;
+}
 
 /** Como descer da parede depois de ficar pendurado. */
 export type ClimbExit = "jump" | "rappel" | "swing";
@@ -209,9 +217,9 @@ export class ClimbAction implements Maneuver {
   }
 
   facing(): number | null {
-    // De costas, grudado na parede (gira pelo lado da parede).
+    // Virado para a parede (de perfil com a escada do Mixamo; de costas na procedural).
     const on = this.phase === "climb" || this.phase === "hang" || this.phase === "over";
-    return on ? this.plan.dir * CLIMB_FACING : null;
+    return on ? climbFacing(this.plan.dir) : null;
   }
 
   line(): null {

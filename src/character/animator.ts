@@ -174,10 +174,11 @@ export class Animator {
         const c = clip("climb");
         if (!c || !params.climb) return null;
         const p = sampleClip(c, (params.climb.gait / (Math.PI * 2)) * c.duration);
-        // Pendurado na parede: vira a cabeça por cima do ombro para olhar você.
+        // Pendurado na parede: vira a cabeça para olhar você. De perfil para a parede,
+        // a câmera fica do lado direito do corpo se a parede está à direita (e vice-versa).
         const look = params.climb.look;
         if (look > 0) {
-          const turn = params.climb.dir * look;
+          const turn = -params.climb.dir * look;
           p.joints.neck = [p.joints.neck[0], p.joints.neck[1] + 0.5 * turn, p.joints.neck[2]];
           p.joints.head = [p.joints.head[0] * (1 - look), p.joints.head[1] + 0.8 * turn, p.joints.head[2]];
         }
