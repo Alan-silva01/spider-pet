@@ -214,6 +214,12 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 
 | 16/12/2026 | 2 | debug (`tauri dev`) | macOS, 1 monitor, personagem andando, 30 fps, qualidade média | ≈ 20% de um núcleo somando app (≈ 5%), WebContent (≈ 9%) e GPU do WebKit (≈ 6,5%) | WebContent ≈ 134 MB + app ≈ 34 MB + GPU ≈ 35 MB |
 
+| 16/12/2026 | 7 | **release** (`tauri build --no-bundle`, binário 4,6 MB) | macOS 26.2, 1 monitor, antes das otimizações do marco 7, 30 fps sempre | ≈ 13,5% (app 5,4% + WebContent 4,6% + GPU 3,5%) | ≈ 173 MB (app 76 + WebContent 60 + GPU 30 + rede 7) |
+| 16/12/2026 | 7 | release | mesma máquina, 15 fps fixos (experimento) | ≈ 10% | — |
+| 16/12/2026 | 7 | release | depois: 12 fps parado / 30 fps se movendo, resolução 1,5× na qualidade média, animações do Mixamo | 10% (parado na maior parte) a 13–15% (balançando/escalando) | ≈ 180 MB |
+
+**Onde vai o custo (release)**: o `sample` do macOS mostra a thread principal do app 99% do tempo esperando; o gasto do processo do app vem do coletor de memória do JavaScriptCore e das mensagens do WebKit. O WebContent (JS + Three.js) e a GPU do WebKit escalam com os quadros por segundo. As threads em Rust (janelas 10×/s, cursor, monitores) são desprezíveis. **A meta de 3% não foi atingida** com uma janela WebView transparente do tamanho da tela; o caminho para chegar perto seria desenhar fora do WebView (por exemplo, wgpu/Metal direto no Rust), o que é uma reescrita do renderizador.
+
 Primeira medição do marco 2 (antes de desenhar direto na pet-0, com todo quadro passando pelo Rust): ≈ 29%.
 
 **Desvio das metas (CPU < 3%)**: ainda muito acima. Hipóteses a atacar no marco 7: build de release, desenhar só quando a pose muda de verdade, FPS menor parado (idle a 15 fps), e o custo do macOS de compor uma janela transparente de tela inteira a cada quadro.

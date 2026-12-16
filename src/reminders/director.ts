@@ -165,8 +165,8 @@ export class ReminderDirector {
     this.record("agora");
     this.pet.beginInteraction();
     this.pet.play([
-      { anim: "drink", seconds: 2.6, cup: true },
-      { anim: "celebrate", seconds: 1.3 },
+      { anim: "drink", seconds: 4, cup: true },
+      { anim: "celebrate", seconds: 2.6 },
     ]);
   }
 
@@ -202,7 +202,7 @@ export class ReminderDirector {
       case "agua":
         if (button === "sim") {
           this.record("sim");
-          this.pet.play([{ anim: "drink", seconds: 2.6, cup: true }, { anim: "celebrate", seconds: 1.3 }]);
+          this.pet.play([{ anim: "drink", seconds: 4, cup: true }, { anim: "celebrate", seconds: 2.6 }]);
         } else {
           this.record("depois");
           snooze(this.sched, "agua", t, this.config.agua.sonecaMin);
@@ -224,7 +224,7 @@ export class ReminderDirector {
           snooze(this.sched, "alongar", t, 10);
           this.pet.play([{ anim: "sad", seconds: 1.2 }]);
         } else {
-          this.pet.play([{ anim: "stretch", seconds: 3.5 }]);
+          this.pet.play([{ anim: "stretch", seconds: 5.2 }]);
         }
         break;
       default:

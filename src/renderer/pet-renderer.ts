@@ -129,7 +129,8 @@ export class PetRenderer {
     });
     renderer.setClearColor(0x000000, 0);
     const dpr = window.devicePixelRatio || 1;
-    renderer.setPixelRatio(q === "baixa" ? 1 : Math.min(dpr, q === "alta" ? 3 : 2));
+    // Média: 1,5× (num personagem deste tamanho quase não dá diferença e são ~44% menos pixels que 2×).
+    renderer.setPixelRatio(q === "baixa" ? 1 : Math.min(dpr, q === "alta" ? 3 : 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;

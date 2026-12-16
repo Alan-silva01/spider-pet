@@ -4,7 +4,9 @@ Mascote 3D de área de trabalho: um herói-aranha **original** chamado **Teia**,
 
 Feito com **Tauri 2** (Rust) + **Vite/TypeScript** + **Three.js**, para gastar pouca memória e CPU.
 
-> **Estado atual: Marco 6 (janelas e paredes).** O Teia (modelo provisório) passeia, corre, **balança na teia**, **sobe pelas bordas da tela**, **lança a teia no topo das janelas abertas** e anda em cima delas (indo junto se você arrastar a janela). Lembra você de beber água, almoçar e fazer pausas, e no lembrete de água puxa o seu cursor até o **Sim** (quem clica é você). Animações do Mixamo e otimização chegam no Marco 7. Ver [Roteiro dos marcos](#marcos).
+> **Estado atual: Marco 7 (animações do Mixamo e desempenho).** Movimentos do Mixamo transferidos para o Teia (parado, andar, correr, cair, pouso de herói, acenar, beber, dormir deitado, comemorar, triste, alongar, dançar, subir de costas e pendurado na teia). Desempenho: ver limitações.
+>
+> **Marco 6 (janelas e paredes).** O Teia (modelo provisório) passeia, corre, **balança na teia**, **sobe pelas bordas da tela**, **lança a teia no topo das janelas abertas** e anda em cima delas (indo junto se você arrastar a janela). Lembra você de beber água, almoçar e fazer pausas, e no lembrete de água puxa o seu cursor até o **Sim** (quem clica é você). Animações do Mixamo e otimização chegam no Marco 7. Ver [Roteiro dos marcos](#marcos).
 
 ## Requisitos para desenvolver
 
@@ -92,7 +94,7 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 | 4 | Teia e cursor real | **pronto** |
 | 5 | Balanço e física entre telas | **pronto** |
 | 6 | Colisão com janelas abertas | **pronto** |
-| 7 | Acabamento e desempenho | a fazer |
+| 7 | Acabamento e desempenho | **pronto** (meta de CPU não atingida; ver limitações) |
 | 8 | IA opcional | a fazer |
 | 9 | Empacotamento (.exe/.msi/.dmg) e CI | a fazer |
 
@@ -104,6 +106,6 @@ O Teia é um personagem **original**. Não usamos modelos, texturas, símbolos o
 - No macOS, uma janela em tela cheia de verdade fica num Espaço próprio; as outras janelas (de outros Espaços) não aparecem para ele até você voltar para elas.
 - O Pomodoro opcional ainda não existe.
 - A soneca ("Depois") fica só na memória: se o app reiniciar, o lembrete adiado volta a seguir o intervalo normal.
-- O modelo é **provisório** (feito em código, sem Blender) e as animações são procedurais; os clipes do Mixamo entram no Marco 7.
-- Consumo de CPU ainda acima da meta (≈ 20% de um núcleo em build de depuração, com ele andando). Otimização no Marco 7.
+- O modelo é **provisório** (feito em código, sem Blender). Os movimentos vêm do Mixamo (ver `docs/ANIMACOES_MIXAMO.md`); lançar a teia e puxar continuam calculados.
+- **CPU acima da meta de 3%**: no build final (release), ≈ 10% de um núcleo com ele parado e 13–15% com ele se movendo (somando o app e os processos do WebKit). Memória ≈ 180 MB (meta: 150 MB). A maior parte é custo fixo do macOS para mostrar uma página web transparente do tamanho da tela e da limpeza de memória do motor JavaScript. Para gastar menos: Configurações → Desempenho → "Quadros por segundo" (ex.: 20) e qualidade "baixa".
 - Testado só no macOS com 1 monitor. Windows e vários monitores ainda sem teste real (ver roteiro manual).

@@ -11,7 +11,19 @@ import type { Body, BodyParams, StepEvents, StepInput } from "../physics/body";
 import type { World } from "../physics/world";
 import type { AnimParams, AnimState } from "./animator";
 import type { Maneuver } from "./maneuver";
+import { clip } from "./clips";
 import { CLIMB_FACING, CLIMB_GAIT_W, CLIMB_SPEED_H, CLIMB_WALL_DIST } from "./pose";
+
+/**
+ * Ritmo da subida. Com o clipe "Climbing Ladder" do Mixamo: a velocidade medida no
+ * clipe (as mãos ficam paradas nos "degraus"); sem ele, a da pose procedural.
+ */
+function climbRhythm(): { speedH: number; gaitW: number; wallDist: number } {
+  const c = clip("climb");
+  if (c?.climbSpeedH) return { speedH: c.climbSpeedH, gaitW: (2 * Math.PI) / c.duration, wallDist: 0.2 };
+  return { speedH: CLIMB_SPEED_H, gaitW: CLIMB_GAIT_W, wallDist: CLIMB_WALL_DIST };
+}
+const RHYTHM = climbRhythm();
 
 /** Como descer da parede depois de ficar pendurado. */
 export type ClimbExit = "jump" | "rappel" | "swing";
@@ -65,7 +77,7 @@ export class ClimbAction implements Maneuver {
 
   /** Onde fica o centro do corpo, de costas, com a mão do lado da borda na borda. */
   get wallStandX(): number {
-    return this.plan.wallX - this.plan.dir * CLIMB_WALL_DIST * this.h;
+    return this.plan.wallX - this.plan.dir * RHYTHM.wallDist * this.h;
   }
 
   kinematic(): boolean {
@@ -108,9 +120,9 @@ export class ClimbAction implements Maneuver {
 
       case "climb": {
         // Velocidade constante casada com a passada: quem está apoiado não escorrega.
-        this.gait += CLIMB_GAIT_W * dt;
+        this.gait += RHYTHM.gaitW * dt;
         b.x = this.wallStandX;
-        b.y -= CLIMB_SPEED_H * this.h * dt;
+        b.y -= RHYTHM.speedH * this.h * dt;
         b.vx = 0;
         b.vy = 0;
 

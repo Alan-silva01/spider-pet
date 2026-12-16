@@ -5,7 +5,7 @@
 // decidido pelo controlador (ociosidade/bandeja). O destino do balanço é escolhido
 // pelo controlador (`chooseSwingTarget`), que conhece os monitores.
 
-export type ActionKind = "idle" | "walk" | "run" | "swing" | "climb" | "zip";
+export type ActionKind = "idle" | "walk" | "run" | "swing" | "climb" | "zip" | "dance";
 
 export interface Action {
   kind: ActionKind;
@@ -19,7 +19,7 @@ export interface Action {
 
 // climb/zip/swing: o controlador assume; se não houver parede/janela/espaço, ele
 // descansa 0,3 s e sorteia de novo.
-const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1, swing: 1.4, climb: 1.2, zip: 1 };
+const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1, swing: 1.4, climb: 1.2, zip: 1, dance: 0.25 };
 
 export type Rng = () => number;
 
@@ -73,6 +73,8 @@ export class Behavior {
           ? { kind, duration: 2 + r * 5, dir, speedH: 0.45 + this.rng() * 0.15 }
           : kind === "run"
             ? { kind, duration: 1.2 + r * 2, dir, speedH: 1.5 + this.rng() * 0.4 }
+            : kind === "dance"
+              ? { kind, duration: 4, dir: 0, speedH: 0 }
             : // Manobras: o controlador assume; a duração é só um limite de segurança.
               { kind, duration: 8, dir, speedH: 0 };
     this.elapsed = 0;

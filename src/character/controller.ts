@@ -392,7 +392,12 @@ export class PetController implements PetHooks {
   private currentFps(): number {
     const d = this.config.desempenho;
     if (this.sleeping && this.sleepTime > SLEEP_SETTLE_S) return d.fpsDormindo; // 0 = parado
-    return d.fpsMax;
+    // Parado no chão (respirando, triste, dormindo pegando no sono): 12 quadros/s bastam.
+    // Andando, balançando, escalando ou com balão/teia: o FPS cheio.
+    const calm =
+      this.body.grounded && !this.move && !this.web && Math.abs(this.body.vx) < this.heightV * 0.05 &&
+      (this.anim.state === "idle" || this.anim.state === "sad" || this.anim.state === "sleep") && !this.director?.bubble();
+    return calm ? Math.min(d.fpsMax, 12) : d.fpsMax;
   }
 
   private tick(): void {
@@ -495,7 +500,8 @@ export class PetController implements PetHooks {
       this.landImpact = Math.min(1, ev.landedSpeed / (this.heightV * 8));
       if (this.landImpact > 0.12) {
         this.anim.request("land", true);
-        this.behavior.rest(0.8 + this.landImpact);
+        // Pouso forte (de herói, agachado) leva mais tempo para levantar.
+        this.behavior.rest(this.landImpact > 0.5 ? 1.8 : 0.8 + this.landImpact);
       }
     }
 
@@ -513,7 +519,9 @@ export class PetController implements PetHooks {
       this.anim.request(this.script[0].anim);
     } else if (Math.abs(b.vx) > this.heightV * 0.05) {
       this.anim.request("locomotion");
-    } else if (this.anim.state !== "land" || this.anim.stateTime > 0.45) {
+    } else if (this.behavior.current.kind === "dance" && !this.director?.bubble()) {
+      this.anim.request("dance");
+    } else if (this.anim.landDone()) {
       this.anim.request("idle");
     }
   }

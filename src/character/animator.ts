@@ -5,6 +5,7 @@
 // pose do estado novo ao longo de `fade` segundos (smoothstep). Isso dá a mesma
 // sensação do crossfade do AnimationMixer, e o personagem nunca "pula" de pose.
 
+import { clip, type ClipName, sampleClip } from "./clips";
 import {
   type Aim, blendPoses, celebratePose, climbPose, pullPose, swingPose, webShootPose, clonePose, drinkPose, fallPose, idlePose, landPose, locomotionPose, type Pose, sadPose,
   sleepPose, smoothstep, stretchPose, wavePose,
@@ -13,7 +14,7 @@ import {
 export type AnimState =
   | "idle" | "locomotion" | "fall" | "land" | "sleep"
   | "wave" | "drink" | "celebrate" | "sad" | "stretch"
-  | "web_shoot" | "pull" | "swing" | "climb";
+  | "web_shoot" | "pull" | "swing" | "climb" | "dance";
 
 /** Tempo de transição ao ENTRAR em cada estado (s). Faixa pedida: 0,1 a 0,4 s. */
 export const FADE_IN: Record<AnimState, number> = {
@@ -31,6 +32,7 @@ export const FADE_IN: Record<AnimState, number> = {
   pull: 0.15,
   swing: 0.12,
   climb: 0.15,
+  dance: 0.3,
 };
 
 /** Tempo mínimo em cada estado antes de aceitar outra troca (s). */
@@ -49,7 +51,19 @@ export const MIN_TIME: Record<AnimState, number> = {
   pull: 0.2,
   swing: 0.1,
   climb: 0.1,
+  dance: 0.5,
 };
+
+/** Altura do quadril (pivô do corpo) em alturas, para girar o corpo na corda. */
+const HIP_H = 0.507;
+
+/** Gira o corpo inteiro no quadril (ângulo da corda) mantendo o pé no ponto da física. */
+function hangOnRope(p: Pose, ropeAngle: number): Pose {
+  const a = -ropeAngle;
+  p.joints.hips = [p.joints.hips[0], p.joints.hips[1], p.joints.hips[2] + a];
+  p.offset = [p.offset[0] - HIP_H * Math.sin(a), p.offset[1] - (HIP_H - HIP_H * Math.cos(a)), p.offset[2]];
+  return p;
+}
 
 export interface AnimParams {
   /** Velocidade horizontal em alturas por segundo (|vx| / altura). */
@@ -90,7 +104,12 @@ export class Animator {
     this.clock += dt;
     this.stateTime += dt;
     // Passada ≈ 0,7 altura por ciclo (2π) andando; um pouco maior correndo.
-    const stride = 0.7 + Math.min(1, params.speedH / 1.6) * 0.5;
+    const w = clip("walk");
+    const r = clip("run");
+    const stride =
+      w?.strideH && r?.strideH
+        ? w.strideH + (r.strideH - w.strideH) * smoothstep((params.speedH - 0.6) / 0.9)
+        : 0.7 + Math.min(1, params.speedH / 1.6) * 0.5;
     this.phase = (this.phase + (params.speedH * dt * Math.PI * 2) / stride) % (Math.PI * 2);
 
     const target = this.poseFor(params);
@@ -102,8 +121,79 @@ export class Animator {
     return out;
   }
 
-  private poseFor(params: AnimParams): Pose {
+  /** O pouso atual já terminou? (o forte, do Mixamo, é mais longo). */
+  landDone(): boolean {
+    if (this.state !== "land") return true;
+    return this.stateTime >= this.landLength;
+  }
+
+  private landLength = 0.45;
+
+  /** Pose do clipe do Mixamo para o estado, se houver (senão, null → procedural). */
+  private clipPose(params: AnimParams): Pose | null {
+    const t = this.stateTime;
+    const play = (name: ClipName, time = t) => {
+      const c = clip(name);
+      return c ? sampleClip(c, time) : null;
+    };
     switch (this.state) {
+      case "idle":
+        return play("idle", this.clock);
+      case "locomotion": {
+        const w = clip("walk");
+        const r = clip("run");
+        if (!w || !r) return null;
+        // Mesma fase (0..1 do ciclo) nos dois, misturados pela velocidade.
+        const u = this.phase / (Math.PI * 2);
+        const k = smoothstep((params.speedH - 0.6) / 0.9);
+        return blendPoses(sampleClip(w, u * w.duration), sampleClip(r, u * r.duration), k);
+      }
+      case "fall":
+        return play("fall", this.clock);
+      case "land": {
+        const hard = params.landImpact > 0.5;
+        const c = clip(hard ? "land_hard" : "land_soft");
+        if (!c) return null;
+        this.landLength = hard ? c.duration - 0.15 : Math.min(0.45, c.duration);
+        return sampleClip(c, t);
+      }
+      case "sleep":
+        return play("sleep", this.clock);
+      case "wave":
+      case "drink":
+      case "celebrate":
+      case "sad":
+      case "stretch":
+      case "dance":
+        return play(this.state);
+      case "swing": {
+        const p = play("hang", this.clock);
+        return p ? hangOnRope(p, params.ropeAngle ?? 0) : null;
+      }
+      case "climb": {
+        const c = clip("climb");
+        if (!c || !params.climb) return null;
+        const p = sampleClip(c, (params.climb.gait / (Math.PI * 2)) * c.duration);
+        // Pendurado na parede: vira a cabeça por cima do ombro para olhar você.
+        const look = params.climb.look;
+        if (look > 0) {
+          const turn = params.climb.dir * look;
+          p.joints.neck = [p.joints.neck[0], p.joints.neck[1] + 0.5 * turn, p.joints.neck[2]];
+          p.joints.head = [p.joints.head[0] * (1 - look), p.joints.head[1] + 0.8 * turn, p.joints.head[2]];
+        }
+        return p;
+      }
+      default:
+        return null; // web_shoot e pull: precisam mirar no alvo (procedural)
+    }
+  }
+
+  private poseFor(params: AnimParams): Pose {
+    const fromClip = this.clipPose(params);
+    if (fromClip) return fromClip;
+    switch (this.state) {
+      case "dance":
+        return celebratePose(this.stateTime);
       case "idle":
         return idlePose(this.clock);
       case "locomotion": {
