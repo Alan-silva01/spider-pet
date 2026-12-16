@@ -1,0 +1,33 @@
+[package]
+name = "spider-pet"
+version = "0.1.0"
+description = "Mascote 3D de área de trabalho que lembra você de beber água"
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+name = "spider_pet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Tauri 2 estável (o 3.x ainda é alpha e não deve ser usado).
+# macos-private-api: necessário para janela transparente no macOS.
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+# Binário pequeno (meta: instalador abaixo de 20 MB).
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

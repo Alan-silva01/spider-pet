@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings-window",
+  "description": "Janela de configurações.",
+  "windows": ["settings"],
+  "permissions": ["core:event:default", "core:window:allow-close"]
+}

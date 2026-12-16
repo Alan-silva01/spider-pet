@@ -1,0 +1,6 @@
+<!-- Ícone da bandeja (monocromático, usado como "template" no macOS). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <path d="M32 6 C26 16 16 26 16 38 A16 16 0 0 0 48 38 C48 26 38 16 32 6 Z" fill="#000"/>
+  <ellipse cx="27" cy="38" rx="3.5" ry="6" fill="#fff"/>
+  <ellipse cx="37" cy="38" rx="3.5" ry="6" fill="#fff"/>
+</svg>

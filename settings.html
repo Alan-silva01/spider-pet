@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spider-Pet: configurações</title>
+  </head>
+  <body>
+    <main class="settings">
+      <header>
+        <h1>Configurações</h1>
+        <p class="muted">As mudanças valem na hora, sem reiniciar.</p>
+      </header>
+
+      <div id="warning" class="warning" hidden></div>
+
+      <section>
+        <h2>Você</h2>
+        <label>Seu nome <input id="usuario-nome" type="text" maxlength="40" autocomplete="off" /></label>
+      </section>
+
+      <section>
+        <h2>Personagem</h2>
+        <label>Nome do personagem <input id="personagem-nome" type="text" maxlength="30" autocomplete="off" /></label>
+      </section>
+
+      <section>
+        <h2>Avançado</h2>
+        <label class="check">
+          <input id="debug" type="checkbox" />
+          Modo depuração (moldura em cada monitor, linha do chão e números)
+        </label>
+      </section>
+
+      <footer>
+        <span id="status" class="muted" aria-live="polite"></span>
+        <button id="reset" type="button">Restaurar padrões</button>
+      </footer>
+
+      <p class="muted small">Arquivo de configuração: <code id="config-path"></code></p>
+      <p class="muted small">Água, almoço, pausas, física e IA ganham campos aqui no marco 3.</p>
+    </main>
+    <script type="module" src="/src/settings.ts"></script>
+  </body>
+</html>

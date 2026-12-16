@@ -1,0 +1,88 @@
+//! Ícone e menu da bandeja do sistema.
+//!
+//! Itens: Pausar/Retomar, Dormir/Acordar, Beber água agora, Configurações,
+//! Resumo do dia e Sair. No marco 1, "Dormir", "Beber água" e "Resumo" só emitem
+//! o evento `tray-action` para o frontend; a lógica chega nos marcos 2 e 3.
+
+use crate::state::AppState;
+use crate::windows_manager::set_pets_visible;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+pub const SETTINGS_LABEL: &str = "settings";
+
+pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let pause = MenuItem::with_id(app, "pause", "Pausar", true, None::<&str>)?;
+    let sleep = MenuItem::with_id(app, "sleep", "Fazer ele dormir", true, None::<&str>)?;
+    let drink = MenuItem::with_id(app, "drink", "Beber água agora", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Configurações…", true, None::<&str>)?;
+    let summary = MenuItem::with_id(app, "summary", "Resumo do dia", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+
+    let menu = Menu::with_items(app, &[&pause, &sleep, &sep1, &drink, &summary, &settings, &sep2, &quit])?;
+
+    let pause_item = pause.clone();
+    let builder = TrayIconBuilder::with_id("main");
+    // macOS: ícone monocromático "modelo"; o sistema pinta de claro ou escuro conforme o tema.
+    #[cfg(target_os = "macos")]
+    let builder = builder.icon_templated(tauri::include_image!("icons/tray.png"));
+    // Windows: ícone colorido (o monocromático preto some na barra escura).
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.icon(tauri::include_image!("icons/32x32.png"));
+
+    builder
+        .tooltip("Spider-Pet")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "pause" => {
+                let state = app.state::<AppState>();
+                let paused = !state.is_paused();
+                state.set_paused(paused);
+                set_pets_visible(app, !paused);
+                let _ = pause_item.set_text(if paused { "Retomar" } else { "Pausar" });
+                let _ = app.emit("pet-paused", paused);
+            }
+            "sleep" => {
+                // O texto do item passa a refletir o estado real no marco 2.
+                let _ = app.emit("tray-action", "sleep-toggle");
+            }
+            "drink" => {
+                let _ = app.emit("tray-action", "drink-now");
+            }
+            "summary" => {
+                let _ = app.emit("tray-action", "summary");
+            }
+            "settings" => open_settings(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Abre a janela de configurações (ou traz para a frente se já existir).
+pub fn open_settings(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let result = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("settings.html".into()))
+        .title("Spider-Pet: configurações")
+        .inner_size(560.0, 680.0)
+        .min_inner_size(420.0, 480.0)
+        .center()
+        .focused(true)
+        .build();
+    match result {
+        Ok(w) => {
+            let _ = w.set_focus();
+        }
+        Err(e) => log::error!("janela de configurações: {e}"),
+    }
+}

@@ -1,0 +1,22 @@
+<!-- Ícone original do Spider-Pet: gota d'água com teia estilizada. Sem relação com marcas de terceiros. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#134e4a"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <g stroke="#ccfbf1" stroke-opacity="0.55" stroke-width="14" fill="none" stroke-linecap="round">
+    <line x1="512" y1="120" x2="512" y2="300"/>
+    <path d="M200 200 Q512 330 824 200"/>
+    <path d="M150 330 Q512 450 874 330"/>
+  </g>
+  <path d="M512 300 C430 420 330 520 330 640 A182 182 0 0 0 694 640 C694 520 594 420 512 300 Z" fill="url(#drop)"/>
+  <ellipse cx="455" cy="630" rx="38" ry="62" fill="#fffbeb" opacity="0.8"/>
+  <ellipse cx="569" cy="630" rx="38" ry="62" fill="#fffbeb" opacity="0.8"/>
+</svg>

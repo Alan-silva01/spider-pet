@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pet-windows",
+  "description": "Janelas transparentes do personagem (uma por monitor). Só escutam eventos; os comandos próprios do app validam o rótulo da janela.",
+  "windows": ["pet-*"],
+  "permissions": ["core:event:default"]
+}
