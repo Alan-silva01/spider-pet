@@ -60,6 +60,8 @@ interface Active {
   shownAt: number;
   /** Fala da IA (só em "fala"). */
   text?: string;
+  /** Some sozinha, sem botão (comentário depois de beber: não pede outra confirmação). */
+  auto?: boolean;
 }
 
 /** Tempo da animação de beber + comemorar (ms): o comentário da IA aparece depois. */
@@ -137,12 +139,12 @@ export class ReminderDirector {
    * O Teia fala um texto (resposta da IA) num balão com "Ok". Não passa por cima de
    * um lembrete aberto. Devolve se mostrou.
    */
-  say(text: string): boolean {
+  say(text: string, auto = false): boolean {
     const clean = text.trim().slice(0, 300);
     if (!clean) return false;
     if (this.active && this.active.id !== "fala" && this.active.id !== "resumo") return false;
     this.pet.beginInteraction();
-    this.active = { id: "fala", key: `f${++this.seq}`, shownAt: this.clock().getTime(), text: clean };
+    this.active = { id: "fala", key: `f${++this.seq}`, shownAt: this.clock().getTime(), text: clean, auto };
     this.pet.play([{ anim: "wave", seconds: 1.2 }, { anim: "idle", seconds: 600 }]);
     return true;
   }
@@ -156,7 +158,7 @@ export class ReminderDirector {
       .then((text) => {
         if (!text) return;
         const wait = Math.max(0, DRINK_SHOW_MS - (this.clock().getTime() - started));
-        setTimeout(() => this.say(text), wait);
+        setTimeout(() => this.say(text, true), wait);
       })
       .catch(() => {});
   }
@@ -191,7 +193,9 @@ export class ReminderDirector {
         this.active.id === "resumo"
           ? SUMMARY_MS
           : this.active.id === "fala"
-            ? Math.min(20_000, 8_000 + (this.active.text?.length ?? 0) * 60)
+            ? this.active.auto
+              ? Math.min(12_000, 4_000 + (this.active.text?.length ?? 0) * 50)
+              : Math.min(20_000, 8_000 + (this.active.text?.length ?? 0) * 60)
             : ANSWER_TIMEOUT_MS;
       if (t - this.active.shownAt > limit) this.timeout();
       return;
@@ -230,7 +234,8 @@ export class ReminderDirector {
     if (!this.active) return null;
     const { id, key } = this.active;
     // A fala da IA vai como veio (sem trocar {variáveis}).
-    return { key, text: id === "fala" ? (this.active.text ?? "") : this.text(id), buttons: BUTTONS[id] };
+    const buttons = this.active.auto ? [] : BUTTONS[id];
+    return { key, text: id === "fala" ? (this.active.text ?? "") : this.text(id), buttons };
   }
 
   /** A janela que desenha o balão informa onde ficou o botão "Sim". */

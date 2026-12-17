@@ -148,7 +148,7 @@ describe("IA opcional (marco 8)", () => {
   it("comenta depois de beber só com a IA ligada", async () => {
     vi.useFakeTimers();
     try {
-      const { d } = setup();
+      const { d, advance: advanceClock } = setup();
       const ask = vi.fn(() => Promise.resolve("Mandou bem!"));
       d.setAiComment(ask);
       d.drinkNow();
@@ -159,6 +159,11 @@ describe("IA opcional (marco 8)", () => {
       expect(ask).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(7000);
       expect(d.bubble()?.text).toBe("Mandou bem!");
+      // Depois de beber não pede outra confirmação: sem botão, e some sozinho.
+      expect(d.bubble()?.buttons).toEqual([]);
+      advanceClock(13_000);
+      d.tick();
+      expect(d.bubble()).toBeNull();
     } finally {
       vi.useRealTimers();
     }
