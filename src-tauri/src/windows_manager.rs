@@ -81,6 +81,7 @@ fn window_geometry(m: &MonitorV) -> (Position, Size) {
 fn create_pet_window(app: &AppHandle, m: &MonitorV) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, pet_label(m.id), WebviewUrl::App("index.html".into()))
         .title("Spider-Pet")
+        .additional_browser_args(crate::WEBVIEW_ARGS)
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -110,8 +111,13 @@ fn place_window(window: &WebviewWindow, m: &MonitorV) -> tauri::Result<()> {
 /// Precisa rodar na thread principal.
 pub fn rebuild_pet_windows(app: &AppHandle) -> Layout {
     let raw = read_raw_monitors(app);
-    let layout = build_layout(&raw, DesktopModel::current());
     let state = app.state::<AppState>();
+    if raw.is_empty() {
+        // Sem monitor nenhum é passageiro: mantém as janelas e o layout atuais.
+        log::warn!("nenhum monitor encontrado agora; mantendo as janelas");
+        return state.layout.lock().unwrap().clone();
+    }
+    let layout = build_layout(&raw, DesktopModel::current());
     let paused = state.is_paused();
 
     // Fecha janelas de monitores que sumiram.
@@ -160,6 +166,11 @@ pub fn spawn_monitor_watcher(app: AppHandle) {
         .spawn(move || loop {
             std::thread::sleep(WATCH_INTERVAL);
             let current = read_raw_monitors(&app);
+            // Lista vazia é passageira (tela dormindo/bloqueada, troca de monitor):
+            // fechar as janelas agora faria o personagem sumir até o próximo aviso.
+            if current.is_empty() {
+                continue;
+            }
             let changed = {
                 let state = app.state::<AppState>();
                 let last = state.raw_monitors.lock().unwrap();

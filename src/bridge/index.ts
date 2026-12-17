@@ -27,6 +27,8 @@ export const saveSchedule = (agenda: Record<string, number>, diarios: Record<str
 export const setQuietUntil = (ts: number | null) => invoke<Stats>("set_quiet_until", { ts });
 export const setHitRegions = (rects: RectV[]) => invoke<void>("set_hit_regions", { rects });
 export const openConfigDir = () => invoke<void>("open_config_dir");
+/** O Rust desligou o desenho nativo (falhou): voltar a desenhar pelo WebView. */
+export const onNativeRenderOff = (fn: () => void): Promise<UnlistenFn> => listen("native-render-off", () => fn());
 export const onStatsChanged = (fn: (s: Stats) => void): Promise<UnlistenFn> =>
   listen<Stats>("stats-changed", (e) => fn(e.payload));
 

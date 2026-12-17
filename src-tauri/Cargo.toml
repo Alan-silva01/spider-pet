@@ -28,6 +28,7 @@ env_logger = "0.11"
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
 # HTTPS para a API da IA. Só é usado se você ligar a IA; sem ela, o app não acessa a rede.
 ureq = { version = "3", features = ["json"] }
+bytemuck = { version = "1.25.2", features = ["derive"] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -39,3 +40,11 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-quartz-core = "0.3.2"
+pollster = "1.0.3"
+wgpu = { version = "24.0.5", default-features = false, features = ["metal", "wgsl"] }

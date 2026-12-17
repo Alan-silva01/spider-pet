@@ -1,7 +1,8 @@
 // Janela do personagem (uma por monitor).
 //
 // - Todas as janelas DESENHAM: recebem o evento `pet-frame` e desenham a parte do
-//   personagem que cai no seu monitor (PetRenderer).
+//   personagem que cai no seu monitor (PetRenderer). No macOS quem desenha o boneco é
+//   o Rust (NativePet manda os quadros); o WebView fica só com balão, teia e "Zzz".
 // - Só a janela principal (pet-0) SIMULA: física, comportamento e animação
 //   (PetController). Ela desenha direto e envia quadros às outras janelas só
 //   quando o personagem está no monitor delas.
@@ -10,7 +11,7 @@ import { askAi, onAiSay } from "./ai";
 import "./ui/pet.css";
 import {
   forwardErrors, frontendLog, getBootstrap, getStats, onBubbleAnswer, onBubbleTarget, onConfigChanged, onCursorPull, onFrame,
-  onLayoutChanged, onOsWindows, onPaused, onStatsChanged, onTrayAction, sendBubbleAnswer, sendBubbleTarget,
+  onLayoutChanged, onNativeRenderOff, onOsWindows, onPaused, onStatsChanged, onTrayAction, sendBubbleAnswer, sendBubbleTarget,
 } from "./bridge";
 import { PetController } from "./character/controller";
 import { ReminderDirector } from "./reminders/director";
@@ -19,6 +20,7 @@ import { BubbleView } from "./ui/bubble";
 import { WebLayer } from "./renderer/web-layer";
 import type { Config, Layout, MonitorV } from "./config/types";
 import type { PetFrame } from "./renderer/frame";
+import { NativePet } from "./renderer/native-pet";
 import { PetRenderer } from "./renderer/pet-renderer";
 import { DebugOverlay } from "./ui/debug-overlay";
 
@@ -53,6 +55,14 @@ async function start(): Promise<void> {
   if (!m0) return;
   const renderer = new PetRenderer(stage, m0, state.config.desempenho.qualidade);
   const isMain = state.monitorId === 0;
+  // macOS: o Rust desenha o Teia (placa de vídeo); só a principal manda os quadros.
+  renderer.setNative(boot.nativeRender);
+  let nativePet = boot.nativeRender && isMain ? new NativePet(state.config.desempenho.qualidade) : null;
+  await onNativeRenderOff(() => {
+    renderer.setNative(false);
+    nativePet?.dispose();
+    nativePet = null;
+  });
   let director: ReminderDirector | null = null;
   // Clique num botão do balão: na principal vai direto; nas outras, vira evento para a principal.
   const bubble = new BubbleView(
@@ -74,6 +84,7 @@ async function start(): Promise<void> {
   let fpsT = performance.now();
   let firstDraw = true;
   const onPetFrame = (f: PetFrame) => {
+    nativePet?.draw(f);
     renderer.draw(f);
     const m = monitor();
     if (m) {
@@ -129,6 +140,7 @@ async function start(): Promise<void> {
     redrawDebug();
     if (!c.debug) debug.live(null);
     renderer.setQuality(c.desempenho.qualidade);
+    nativePet?.setQuality(c.desempenho.qualidade);
     controller?.setConfig(c);
     director?.setConfig(c);
     // A meta de copos pode ter mudado: atualiza a bandeja.

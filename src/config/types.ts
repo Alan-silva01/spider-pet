@@ -84,6 +84,8 @@ export interface Bootstrap {
   config: Config;
   paused: boolean;
   platform: string;
+  /** O Rust desenha o personagem (placa de vídeo), não o WebView. */
+  nativeRender: boolean;
 }
 
 export type TrayAction = "sleep-toggle" | "drink-now" | "remind-water" | "summary";

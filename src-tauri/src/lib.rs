@@ -15,7 +15,9 @@ mod config;
 mod cursor;
 mod cursor_pull;
 mod idle;
+mod logfile;
 mod monitors;
+mod native_render;
 mod os_windows;
 mod shortcuts;
 mod state;
@@ -31,6 +33,14 @@ use serde::Serialize;
 use state::AppState;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 
+/// Argumentos do WebView2 (Windows; nos outros sistemas são ignorados). TODAS as
+/// janelas precisam usar os mesmos, senão o WebView2 recusa criar a janela.
+/// - os três primeiros são os padrões do wry (sem mini menu e sem SmartScreen);
+/// - `--enable-unsafe-swiftshader`: se a placa de vídeo estiver bloqueada (driver
+///   antigo, política da empresa, área de trabalho remota), o WebGL roda por software
+///   em vez de não existir. Sem isso o personagem simplesmente não aparece.
+pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-unsafe-swiftshader";
+
 /// Tudo que uma janela precisa para começar.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,11 +51,14 @@ struct Bootstrap {
     config: Config,
     paused: bool,
     platform: &'static str,
+    /// O personagem é desenhado pelo Rust (placa de vídeo), não pelo WebView.
+    native_render: bool,
 }
 
 #[tauri::command]
-fn get_bootstrap(window: WebviewWindow, state: State<'_, AppState>) -> Bootstrap {
+fn get_bootstrap(window: WebviewWindow, state: State<'_, AppState>, native: State<'_, native_render::NativeRender>) -> Bootstrap {
     Bootstrap {
+        native_render: native.available(),
         monitor_id: windows_manager::monitor_id_from_label(window.label()),
         layout: state.layout.lock().unwrap().clone(),
         config: state.config.lock().unwrap().clone(),
@@ -265,7 +278,9 @@ fn apply_config(app: &AppHandle, state: &AppState, mut config: Config) -> Result
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("spider_pet_lib=info")).init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("spider_pet_lib=info"))
+        .target(env_logger::Target::Pipe(Box::new(logfile::Tee)))
+        .init();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -293,7 +308,9 @@ pub fn run() {
             ai::ai_key_status,
             ai::ai_key_save,
             ai::ai_key_delete,
-            ai::ai_ask
+            ai::ai_ask,
+            native_render::native_model,
+            native_render::native_frame
         ])
         .setup(|app| {
             // macOS: app de bandeja, sem ícone no Dock e sem roubar o menu do app ativo.
@@ -301,6 +318,8 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let config_dir = app.path().app_config_dir()?;
+            logfile::open(&config_dir);
+            log::info!("Spider-Pet {} em {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
             let loaded = config::load_or_create(&config_dir);
             if let Some(w) = &loaded.warning {
                 log::warn!("{w}");
@@ -310,6 +329,7 @@ pub fn run() {
             let stats = stats::load(&config_dir);
             app.manage(AppState::new(loaded.config, config_dir, loaded.warning, stats));
             app.manage(cursor::HitRegions::default());
+            app.manage(native_render::NativeRender::init());
             app.manage(cursor::CursorTracker::default());
             app.manage(cursor_pull::PullState::default());
             app.manage(os_windows::FullscreenState::default());

@@ -97,8 +97,9 @@ pub fn open_settings(app: &AppHandle) {
     }
     let result = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("settings.html".into()))
         .title("Spider-Pet: configurações")
-        .inner_size(560.0, 680.0)
-        .min_inner_size(420.0, 480.0)
+        .additional_browser_args(crate::WEBVIEW_ARGS)
+        .inner_size(820.0, 600.0)
+        .min_inner_size(680.0, 460.0)
         .center()
         .focused(true)
         .build();

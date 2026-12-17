@@ -15,7 +15,8 @@ export function askAi(tipo: AiKind, texto = ""): Promise<string> {
   return invoke<string>("ai_ask", { tipo, texto, dia: dayKey(now), hora: clockText(now) });
 }
 
-export const aiKeyStatus = () => invoke<boolean>("ai_key_status");
+/** De qual provedor é a chave guardada ("Claude" ou "OpenAI"), ou `null` sem chave. */
+export const aiKeyStatus = () => invoke<"Claude" | "OpenAI" | null>("ai_key_status");
 export const aiKeySave = (key: string) => invoke<void>("ai_key_save", { key });
 export const aiKeyDelete = () => invoke<void>("ai_key_delete");
 

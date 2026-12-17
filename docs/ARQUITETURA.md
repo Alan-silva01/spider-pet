@@ -20,7 +20,7 @@
         invoke  │                               │ eventos
 ┌───────────────┴──────── WebView (src) ────────▼───────────────────┐
 │ index.html + main.ts      janela do personagem (pet-0, pet-1...)   │
-│ settings.html + settings.ts   janela de configurações              │
+│ settings.html + settings/     configurações (React + shadcn/ui)   │
 │ bridge/      única porta de entrada para invoke/listen             │
 │ config/      tipos espelhados do Rust e conversão de coordenadas   │
 │ ui/          depuração, estilos (balão de diálogo no marco 3)      │
@@ -213,7 +213,7 @@ Aplicação ao vivo: `save_config` (só aceito da janela `settings`) valida, gra
 - `ai_ask(tipo, texto, dia, hora)`: confere **antes de qualquer rede** se a IA está ligada e se o limite do dia não estourou (`check_allowed`); limpa o texto (até 500 caracteres); conta o uso em `stats.json` (`ia: { dia, usadas }`, só o número); chama `POST https://api.anthropic.com/v1/messages` (`anthropic-version: 2026-10-21`) com `ureq` numa thread separada (`spawn_blocking`, tempo máximo de 60 s).
 - Pedido: `system` com a personalidade, "português, até 2 frases" e os dados do app (nome, copos, meta, hora); `output_config.effort = "low"`; nos modelos atuais, `fallbacks: "default"` com o cabeçalho `anthropic-beta: server-side-fallback-2026-07-01` (recusa por segurança → a API tenta outro modelo na mesma chamada). Sem `temperature` (recusada nesta versão da API).
 - Resposta: junta os blocos `text`, ignora `thinking`/`fallback`, trata `stop_reason: "refusal"`, corta em 2 frases e 280 caracteres. Erros viram frases para o balão (401/403 chave, 402 e limite de gasto sem crédito, 429 muitos pedidos, 5xx/529 ocupada, rede sem internet). O log registra só o código de status e o tamanho da resposta.
-- **Frontend**: `src/ai/index.ts` (ponte), `chat.html` + `src/chat.ts` (janelinha aberta pela bandeja, capability `chat-window`), seção **IA** nas configurações. A resposta de uma conversa vai também ao `pet-0` pelo evento `ai-say` → `ReminderDirector.say()` (balão com "Ok", não passa por cima de um lembrete aberto). Depois de beber, `commentAfterDrink()` pede um comentário (só com a IA ligada) e mostra ao fim da animação.
+- **Frontend**: `src/ai/index.ts` (ponte), `chat.html` + `src/chat/` (React + shadcn/ui) (janelinha aberta pela bandeja, capability `chat-window`), seção **IA** nas configurações. A resposta de uma conversa vai também ao `pet-0` pelo evento `ai-say` → `ReminderDirector.say()` (balão com "Ok", não passa por cima de um lembrete aberto). Depois de beber, `commentAfterDrink()` pede um comentário (só com a IA ligada) e mostra ao fim da animação.
 - **CSP sem mudança**: a página nunca acessa a internet; quem chama a API é o Rust.
 
 ## Medições

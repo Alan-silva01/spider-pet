@@ -30,6 +30,10 @@ export class PetRenderer {
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private cssSize = { w: 0, h: 0 };
   private visible = false;
+  /** O WebGL não abriu (placa de vídeo bloqueada, sem driver...): não tenta a cada quadro. */
+  private glFailed = false;
+  /** O Rust desenha o personagem (macOS): aqui só o "Zzz". */
+  private native = false;
 
   constructor(
     container: HTMLElement,
@@ -53,6 +57,16 @@ export class PetRenderer {
     this.cssSize = { w: 0, h: 0 }; // força recalcular o tamanho do canvas
   }
 
+  /** Liga/desliga o desenho nativo. Desligado = volta a desenhar pelo WebGL. */
+  setNative(on: boolean): void {
+    if (on === this.native) return;
+    this.native = on;
+    if (on) {
+      this.setVisible(false);
+      if (this.renderer) this.teardownGl();
+    }
+  }
+
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
@@ -70,13 +84,19 @@ export class PetRenderer {
     const w = Math.round(BOX_W * hCss);
     const h = Math.round(BOX_H * hCss);
 
+    if (this.native) {
+      this.drawZzz(f, feet, hCss);
+      return;
+    }
     const onScreen = left < window.innerWidth && left + w > 0 && top < window.innerHeight && top + h > 0;
     if (!onScreen) {
       this.setVisible(false);
+      this.zzz.style.display = "none";
       return;
     }
+    if (this.glFailed) return;
     this.setVisible(true);
-    this.ensureGl();
+    if (!this.ensureGl()) return;
 
     if (w !== this.cssSize.w || h !== this.cssSize.h) {
       this.cssSize = { w, h };
@@ -99,34 +119,50 @@ export class PetRenderer {
       this.shadow.scale.set(spread, 1, 1);
     }
 
-    // "Zzz" sobre a cabeça quando dorme.
+    this.drawZzz(f, feet, hCss);
+    this.renderer!.render(this.scene, this.camera);
+  }
+
+  /** "Zzz" sobre a cabeça quando dorme. Só mexe no DOM quando algo muda. */
+  private zzzKey = "";
+  private drawZzz(f: PetFrame, feet: { x: number; y: number }, hCss: number): void {
+    const key = f.sleeping ? `${Math.round(feet.x + hCss * 0.15)},${Math.round(feet.y - hCss * 0.85)},${Math.max(10, hCss * 0.12)}` : "";
+    if (key === this.zzzKey) return;
+    this.zzzKey = key;
     this.zzz.style.display = f.sleeping ? "block" : "none";
     if (f.sleeping) {
       this.zzz.style.transform = `translate(${Math.round(feet.x + hCss * 0.15)}px, ${Math.round(feet.y - hCss * 0.85)}px)`;
       this.zzz.style.fontSize = `${Math.max(10, hCss * 0.12)}px`;
     }
-
-    this.renderer!.render(this.scene, this.camera);
   }
 
   private setVisible(v: boolean): void {
     if (v === this.visible) return;
     this.visible = v;
     this.canvas.style.display = v ? "block" : "none";
-    if (!v) this.zzz.style.display = "none";
   }
 
   /** Cria o WebGL só quando o personagem aparece neste monitor pela primeira vez. */
-  private ensureGl(): void {
-    if (this.renderer) return;
+  private ensureGl(): boolean {
+    if (this.renderer) return true;
     const q = this.quality;
-    const renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: q !== "baixa",
-      powerPreference: "low-power",
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas: this.canvas,
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: q !== "baixa",
+        powerPreference: "low-power",
+      });
+    } catch (e) {
+      this.glFailed = true;
+      this.setVisible(false);
+      const probe = document.createElement("canvas");
+      const has = { webgl2: !!probe.getContext("webgl2"), webgl: !!probe.getContext("webgl") };
+      void frontendLog("error", `WebGL indisponível, o personagem não pode ser desenhado (webgl2=${has.webgl2}, webgl=${has.webgl}): ${String(e)}`);
+      return false;
+    }
     renderer.setClearColor(0x000000, 0);
     const dpr = window.devicePixelRatio || 1;
     // Média: 1,5× (num personagem deste tamanho quase não dá diferença e são ~44% menos pixels que 2×).
@@ -151,6 +187,7 @@ export class PetRenderer {
       this.scene.environment = null;
     }
     if (this.shadow) this.shadow.visible = q !== "baixa";
+    return true;
   }
 
   private buildScene(): void {

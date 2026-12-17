@@ -94,7 +94,7 @@ export class BubbleView {
     const el = this.el!;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    const gap = hCss * 0.28;
+    const gap = hCss * 0.2;
     let side = "right";
     let left = head.x + gap;
     if (left + w > window.innerWidth - MARGIN) {
@@ -113,11 +113,16 @@ export class BubbleView {
     const z = fromLocalCss(m, { x: left + w + HIT_PADDING, y: top + h + HIT_PADDING });
     this.setHit({ x: a.x, y: a.y, width: z.x - a.x, height: z.y - a.y });
 
-    // Onde fica o botão "Sim" (depois de posicionar; o rect já considera o transform).
+    // Onde fica o botão "Sim". Medido pelo layout (offsets), não por getBoundingClientRect:
+    // o balão entra com uma animação de escala (85% → 100%), e medir no meio dela
+    // deixava o alvo do cursor fora do botão.
     const sim = el.querySelector<HTMLButtonElement>('button[data-id="sim"]');
-    if (sim) {
-      const r = sim.getBoundingClientRect();
-      const c = fromLocalCss(m, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    const off = sim ? offsetWithin(sim, el) : null;
+    if (sim && off) {
+      const c = fromLocalCss(m, {
+        x: Math.round(left) + off.x + sim.offsetWidth / 2,
+        y: Math.round(top) + off.y + sim.offsetHeight / 2,
+      });
       const t = this.targetSent;
       if (t.key !== this.key || Math.abs(t.x - c.x) > 1 || Math.abs(t.y - c.y) > 1) {
         this.targetSent = { key: this.key, x: c.x, y: c.y };
@@ -134,4 +139,17 @@ export class BubbleView {
     this.hit = r;
     void setHitRegions(r ? [r] : []).catch(() => {});
   }
+}
+
+/** Posição de `child` dentro de `ancestor`, sem transformações (escala, animação). */
+export function offsetWithin(child: HTMLElement, ancestor: HTMLElement): { x: number; y: number } | null {
+  let x = 0;
+  let y = 0;
+  let n: HTMLElement | null = child;
+  while (n && n !== ancestor) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+    n = n.offsetParent as HTMLElement | null;
+  }
+  return n === ancestor ? { x: x + ancestor.clientLeft, y: y + ancestor.clientTop } : null;
 }

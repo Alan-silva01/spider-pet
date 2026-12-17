@@ -107,6 +107,17 @@ describe("balanço completo", () => {
     expect(r.maxStep).toBeLessThan(25);
   });
 
+  it("pequeno, pula tão alto quanto no tamanho padrão (a gravidade não muda com o tamanho)", () => {
+    const launch = (h: number) => {
+      const b: Body = { x: 1150, y: 820, vx: 0, vy: 0, grounded: true, dir: 1 };
+      const s = new SwingAction(planSwing(single, b, h, 300)!, b, h, G, null, 0);
+      for (let i = 0; i < 120 && s.phase === "shoot"; i++) s.after(b, { landedSpeed: null } as never, FIXED_DT);
+      return b.vy;
+    };
+    expect(launch(80)).toBeCloseTo(launch(160));
+    expect(launch(240)).toBeLessThan(launch(160)); // maior: mais forte, como antes
+  });
+
   it("não planeja balanço curto demais", () => {
     const b: Body = { x: 700, y: 820, vx: 0, vy: 0, grounded: true, dir: 1 };
     expect(planSwing(single, b, H, 800)).toBeNull();

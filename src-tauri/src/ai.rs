@@ -7,8 +7,11 @@
 //!   (copos de hoje, meta e hora). Nunca tela, janelas, títulos, arquivos ou teclas;
 //! - respostas curtas (até 2 frases), limite diário e erros tratados sem travar o app.
 //!
-//! A chamada é HTTP direto na API do Claude (o Rust não tem SDK oficial), em uma
-//! thread separada.
+//! Dois provedores, escolhidos pela própria chave (sem campo a mais para o usuário):
+//! - chave `sk-ant-...` → Claude (Anthropic), API Messages;
+//! - qualquer outra → OpenAI, API Chat Completions.
+//! A chamada é HTTP direto (o Rust não tem SDK oficial), em uma thread separada.
+//! Os dados enviados são os mesmos nos dois casos.
 
 use crate::config::{Config, Ia};
 use crate::state::AppState;
@@ -20,8 +23,11 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 const KEYRING_SERVICE: &str = "dev.spiderpet.app";
-const KEYRING_ACCOUNT: &str = "anthropic-api-key";
+const KEYRING_ACCOUNT: &str = "anthropic-api-key"; // nome antigo; guarda a chave de qualquer provedor
 const API_URL: &str = "https://api.anthropic.com/v1/messages";
+const OPENAI_URL: &str = "https://api.openai.com/v1/chat/completions";
+/// Modelo padrão da OpenAI: o GPT-6 Luna (o mais barato da linha GPT-6).
+pub const OPENAI_DEFAULT_MODEL: &str = "gpt-6-luna";
 const API_VERSION: &str = "2026-10-21";
 /// Modelo padrão quando o campo "modelo" das configurações está vazio.
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
@@ -46,6 +52,36 @@ fn read_key() -> Option<String> {
     entry().ok()?.get_password().ok().filter(|k| is_plausible_key(k))
 }
 
+/// De quem é a chave.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Provider {
+    Claude,
+    OpenAi,
+}
+
+impl Provider {
+    pub fn from_key(key: &str) -> Self {
+        if key.starts_with("sk-ant-") { Provider::Claude } else { Provider::OpenAi }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Provider::Claude => "Claude",
+            Provider::OpenAi => "OpenAI",
+        }
+    }
+}
+
+/// Modelo a usar: o do campo "modelo", se for do mesmo provedor da chave; senão, o padrão dele.
+pub fn resolve_model(provider: Provider, configured: &str) -> String {
+    let m = configured.trim();
+    match provider {
+        Provider::Claude if m.starts_with("claude") => m.to_string(),
+        Provider::Claude => DEFAULT_MODEL.to_string(),
+        Provider::OpenAi if !m.is_empty() && !m.starts_with("claude") => m.to_string(),
+        Provider::OpenAi => OPENAI_DEFAULT_MODEL.to_string(),
+    }
+}
+
 fn settings_only(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != tray::SETTINGS_LABEL {
         return Err("operação não permitida nesta janela".into());
@@ -53,11 +89,11 @@ fn settings_only(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-/// Há chave guardada? (nunca devolve a chave).
+/// De qual provedor é a chave guardada ("Claude", "OpenAI" ou nada). Nunca devolve a chave.
 #[tauri::command]
-pub fn ai_key_status(window: WebviewWindow) -> Result<bool, String> {
+pub fn ai_key_status(window: WebviewWindow) -> Result<Option<&'static str>, String> {
     settings_only(&window)?;
-    Ok(read_key().is_some())
+    Ok(read_key().map(|k| Provider::from_key(&k).name()))
 }
 
 #[tauri::command]
@@ -103,6 +139,8 @@ pub enum AiError {
     TextoVazio,
     SemInternet,
     ChaveRecusada,
+    /// Recusa com o motivo que o provedor mandou (código curto, sem dados pessoais).
+    Recusada(String),
     SemCredito,
     MuitosPedidos,
     Ocupada,
@@ -119,6 +157,7 @@ impl AiError {
             AiError::TextoVazio => "Escreve alguma coisa para eu responder.".into(),
             AiError::SemInternet => "Estou sem internet agora. Tenta de novo daqui a pouco.".into(),
             AiError::ChaveRecusada => "A chave da IA não foi aceita. Confere em Configurações → IA.".into(),
+            AiError::Recusada(why) => format!("A IA recusou o pedido ({why})."),
             AiError::SemCredito => "A conta da IA está sem crédito.".into(),
             AiError::MuitosPedidos => "Muita conversa de uma vez. Tenta daqui a pouco.".into(),
             AiError::Ocupada => "A IA está ocupada agora. Tenta daqui a pouco.".into(),
@@ -149,7 +188,7 @@ pub struct AppContext {
 
 fn system_prompt(ia: &Ia, ctx: &AppContext) -> String {
     format!(
-        "Você é o Teia, um pequeno herói-aranha original que vive na área de trabalho de {nome} \
+        "Você é o Teia, um pequeno trabalhador da AVB, com capacete e camisa verde, que solta teia e vive na área de trabalho de {nome} \
          e lembra de beber água, almoçar e fazer pausas. Personalidade: {pers}. \
          Responda sempre em português do Brasil, em no máximo 2 frases curtas, sem listas, \
          sem markdown e sem emojis em excesso. Você não vê a tela nem os arquivos de {nome} \
@@ -171,13 +210,17 @@ fn supports_fallbacks(model: &str) -> bool {
     ["claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5"].contains(&model)
 }
 
-/// Monta o corpo do pedido. Devolve (modelo, corpo, usa_beta_de_desvio).
-pub fn build_request(ia: &Ia, ctx: &AppContext, tipo: Tipo, texto: &str) -> (String, Value, bool) {
-    let model = if ia.modelo.trim().is_empty() { DEFAULT_MODEL.to_string() } else { ia.modelo.trim().to_string() };
-    let user = match tipo {
+fn user_message(tipo: Tipo, texto: &str) -> String {
+    match tipo {
         Tipo::Conversa => texto.to_string(),
         Tipo::Comentario => "Acabei de beber um copo de água. Comente em UMA frase curta e animada.".to_string(),
-    };
+    }
+}
+
+/// Monta o corpo do pedido (Claude). Devolve (modelo, corpo, usa_beta_de_desvio).
+pub fn build_request(ia: &Ia, ctx: &AppContext, tipo: Tipo, texto: &str) -> (String, Value, bool) {
+    let model = resolve_model(Provider::Claude, &ia.modelo);
+    let user = user_message(tipo, texto);
     let mut body = json!({
         "model": model,
         "max_tokens": 16000,
@@ -193,6 +236,77 @@ pub fn build_request(ia: &Ia, ctx: &AppContext, tipo: Tipo, texto: &str) -> (Str
         body["fallbacks"] = json!("default");
     }
     (model, body, fallback)
+}
+
+/// Modelos da OpenAI que pensam antes de responder (aceitam `reasoning_effort`).
+fn openai_reasoning(model: &str) -> bool {
+    ["gpt-6", "gpt-5", "o1", "o3", "o4"].iter().any(|p| model.starts_with(p))
+}
+
+/// Monta o corpo do pedido (OpenAI, Chat Completions). Devolve (modelo, corpo).
+pub fn build_openai_request(ia: &Ia, ctx: &AppContext, tipo: Tipo, texto: &str) -> (String, Value) {
+    let model = resolve_model(Provider::OpenAi, &ia.modelo);
+    let mut body = json!({
+        "model": model,
+        "max_completion_tokens": 4000,
+        "messages": [
+            { "role": "system", "content": system_prompt(ia, ctx) },
+            { "role": "user", "content": user_message(tipo, texto) },
+        ],
+    });
+    if openai_reasoning(&model) {
+        // Conversa curta: pouco "pensamento" (mais rápido e mais barato).
+        body["reasoning_effort"] = json!("low");
+    }
+    (model, body)
+}
+
+/// Resposta da OpenAI: texto da primeira escolha, no máximo 2 frases e 280 caracteres.
+pub fn extract_openai_reply(resp: &Value) -> Result<String, AiError> {
+    let msg = &resp["choices"][0]["message"];
+    if msg["refusal"].as_str().is_some_and(|r| !r.is_empty()) {
+        return Err(AiError::Recusou);
+    }
+    let text = msg["content"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return Err(AiError::Outro);
+    }
+    Ok(limit_sentences(&text, 2, MAX_REPLY_CHARS))
+}
+
+pub fn map_openai_status(status: u16, body: &Value) -> AiError {
+    let code = body["error"]["code"].as_str().or(body["error"]["type"].as_str()).unwrap_or("");
+    // Só o código (ex.: "invalid_api_key"), limpo e curto: nada da chave nem do texto.
+    let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(60).collect();
+    match status {
+        429 if code == "insufficient_quota" => AiError::SemCredito,
+        429 => AiError::MuitosPedidos,
+        500..=599 => AiError::Ocupada,
+        _ => AiError::Recusada(if code.is_empty() { format!("OpenAI {status}") } else { format!("OpenAI {status}: {code}") }),
+    }
+}
+
+fn call_openai(key: &str, body: &Value) -> Result<Value, AiError> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(60)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let auth = format!("Bearer {key}");
+    let mut resp = match agent.post(OPENAI_URL).header("authorization", &auth).header("content-type", "application/json").send_json(body) {
+        Ok(r) => r,
+        Err(e) => {
+            log::warn!("ia: falha de rede ({})", error_kind(&e));
+            return Err(AiError::SemInternet);
+        }
+    };
+    let status = resp.status().as_u16();
+    let json: Value = resp.body_mut().read_json().unwrap_or(Value::Null);
+    if status == 200 {
+        return Ok(json);
+    }
+    log::warn!("ia: a API da OpenAI respondeu {status} ({})", json["error"]["code"].as_str().unwrap_or("?"));
+    Err(map_openai_status(status, &json))
 }
 
 /// Junta os blocos de texto e deixa no máximo 2 frases e 280 caracteres.
@@ -349,11 +463,21 @@ pub async fn ai_ask(
         let _ = stats::save(&state.config_dir, &st);
     }
 
-    let (model, body, fallback) = build_request(&cfg.ia, &ctx, tipo, &texto);
-    log::info!("ia: pedido ({}, modelo {model})", if tipo == Tipo::Conversa { "conversa" } else { "comentário" });
-    let result = tauri::async_runtime::spawn_blocking(move || call_api(&key, fallback, &body).and_then(|r| extract_reply(&r)))
-        .await
-        .unwrap_or(Err(AiError::Outro));
+    let provider = Provider::from_key(&key);
+    let tipo_log = if tipo == Tipo::Conversa { "conversa" } else { "comentário" };
+    let result = match provider {
+        Provider::Claude => {
+            let (model, body, fallback) = build_request(&cfg.ia, &ctx, tipo, &texto);
+            log::info!("ia: pedido ({tipo_log}, Claude, modelo {model})");
+            tauri::async_runtime::spawn_blocking(move || call_api(&key, fallback, &body).and_then(|r| extract_reply(&r))).await
+        }
+        Provider::OpenAi => {
+            let (model, body) = build_openai_request(&cfg.ia, &ctx, tipo, &texto);
+            log::info!("ia: pedido ({tipo_log}, OpenAI, modelo {model})");
+            tauri::async_runtime::spawn_blocking(move || call_openai(&key, &body).and_then(|r| extract_openai_reply(&r))).await
+        }
+    }
+    .unwrap_or(Err(AiError::Outro));
 
     match result {
         Ok(reply) => {
@@ -380,6 +504,7 @@ pub fn open_chat(app: &AppHandle) {
     }
     let result = tauri::WebviewWindowBuilder::new(app, CHAT_LABEL, tauri::WebviewUrl::App("chat.html".into()))
         .title("Conversar com o Teia")
+        .additional_browser_args(crate::WEBVIEW_ARGS)
         .inner_size(380.0, 420.0)
         .min_inner_size(320.0, 300.0)
         .center()
@@ -474,6 +599,39 @@ mod tests {
         let cap = json!({ "error": { "type": "rate_limit_error", "details": { "error_code": "enforced_spend_limit_reached" } } });
         assert_eq!(map_status(429, &cap), AiError::SemCredito);
         assert!(AiError::LimiteDiario(30).message().contains("30"));
+    }
+
+    #[test]
+    fn provedor_pela_chave_e_modelo_certo() {
+        assert_eq!(Provider::from_key("sk-ant-api03-xxxxxxxxxxxxxxxxxxxx"), Provider::Claude);
+        assert_eq!(Provider::from_key("sk-proj-xxxxxxxxxxxxxxxxxxxxxxxx"), Provider::OpenAi);
+        assert_eq!(resolve_model(Provider::OpenAi, ""), OPENAI_DEFAULT_MODEL);
+        assert_eq!(resolve_model(Provider::OpenAi, "claude-opus-5-5"), OPENAI_DEFAULT_MODEL, "modelo do Claude com chave da OpenAI");
+        assert_eq!(resolve_model(Provider::OpenAi, "gpt-6-sol"), "gpt-6-sol");
+        assert_eq!(resolve_model(Provider::Claude, "gpt-6-luna"), DEFAULT_MODEL);
+        assert_eq!(resolve_model(Provider::Claude, ""), DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn pedido_openai_so_com_dados_do_app() {
+        let (model, body) = build_openai_request(&Ia::default(), &ctx(), Tipo::Conversa, "oi");
+        assert_eq!(model, "gpt-6-luna");
+        assert_eq!(body["messages"][0]["role"], "system");
+        assert!(body["messages"][0]["content"].as_str().unwrap().contains("3 de 8 copos"));
+        assert_eq!(body["messages"][1]["content"], "oi");
+        assert_eq!(body["reasoning_effort"], "low");
+        assert!(body.get("max_tokens").is_none() && body.get("temperature").is_none());
+        let r = json!({ "choices": [{ "message": { "content": "Opa! Bora beber água. Já!", "refusal": null } }] });
+        assert_eq!(extract_openai_reply(&r).unwrap(), "Opa! Bora beber água.");
+        let recusa = json!({ "choices": [{ "message": { "content": null, "refusal": "não posso" } }] });
+        assert_eq!(extract_openai_reply(&recusa), Err(AiError::Recusou));
+        let quota = json!({ "error": { "code": "insufficient_quota" } });
+        assert_eq!(map_openai_status(429, &quota), AiError::SemCredito);
+        assert_eq!(map_openai_status(401, &Value::Null), AiError::Recusada("OpenAI 401".into()));
+        let bad = json!({ "error": { "code": "invalid_api_key", "message": "Incorrect API key provided: sk-abc" } });
+        let msg = map_openai_status(401, &bad).message();
+        assert!(msg.contains("OpenAI 401: invalid_api_key") && !msg.contains("sk-abc"), "{msg}");
+        assert!(map_openai_status(404, &json!({ "error": { "code": "model_not_found" } })).message().contains("model_not_found"));
     }
 
     #[test]

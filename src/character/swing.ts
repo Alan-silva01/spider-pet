@@ -34,6 +34,14 @@ export const MAX_SWING_S = 5;
 export const MAX_FLIGHT_S = 5;
 const RETRACT_S = 0.25;
 
+/**
+ * Tamanho mínimo (v) usado para a FORÇA do balanço: pulo inicial e encurtar a corda.
+ * A gravidade é fixa, então a altura de um pulo cresce com o quadrado da velocidade:
+ * pequeno (escala 50%), ele subia só 1/4 do normal. Abaixo do tamanho padrão (160 v,
+ * igual a BASE_HEIGHT_V do controlador), ele pula como se tivesse o tamanho padrão.
+ */
+export const MIN_SWING_FORCE_H = 160;
+
 /** Altura das mãos (juntas acima da cabeça) em relação ao pé, pendurado (em alturas). */
 export const HAND_H = 1.13;
 
@@ -89,7 +97,11 @@ export class SwingAction implements Maneuver {
   ) {
     this.dir = plan.targetX >= body.x ? 1 : -1;
     this.startX = body.x;
+    this.force = Math.max(h, MIN_SWING_FORCE_H);
   }
+
+  /** Tamanho usado na força (ver MIN_SWING_FORCE_H); `h` continua valendo para o desenho. */
+  private readonly force: number;
 
   kinematic(): boolean {
     return this.fromWall !== null && this.phase === "shoot";
@@ -145,8 +157,8 @@ export class SwingAction implements Maneuver {
         // Encurta a corda: primeiro até não raspar no chão; depois, um pouco a cada
         // passagem pelo ponto mais baixo (ganha velocidade, como num balanço de parquinho).
         const angle = ropeAngle(b.x, b.y, r.ax, r.ay);
-        if (r.length > this.plan.maxLength) r.length = Math.max(this.plan.maxLength, r.length - this.h * 1.6 * dt);
-        else if (Math.abs(angle) < 0.3 && r.length > this.plan.maxLength * 0.65) r.length -= this.h * 0.5 * dt;
+        if (r.length > this.plan.maxLength) r.length = Math.max(this.plan.maxLength, r.length - this.force * 1.6 * dt);
+        else if (Math.abs(angle) < 0.3 && r.length > this.plan.maxLength * 0.65) r.length -= this.force * 0.6 * dt;
 
         // Soltar no ponto ideal.
         const landing = predictLanding(b.x, b.y, b.vx, b.vy, this.gravity, this.plan.targetFloor);
@@ -223,11 +235,11 @@ export class SwingAction implements Maneuver {
     b.grounded = false;
     if (this.fromWall !== null) {
       // Empurra a parede com os pés para o lado de dentro da tela.
-      b.vy = -this.h * 0.6;
-      b.vx = -this.fromWall * this.h * 1.8;
+      b.vy = -this.force * 0.8;
+      b.vx = -this.fromWall * this.force * 1.8;
     } else {
-      b.vy = -this.h * 3.2;
-      b.vx = this.dir * this.h * 2.2;
+      b.vy = -this.force * 3.8;
+      b.vx = this.dir * this.force * 2.2;
     }
     const a = this.plan.anchor;
     this.rope = { ax: a.x, ay: a.y, length: Math.hypot(b.x - a.x, b.y - a.y) };

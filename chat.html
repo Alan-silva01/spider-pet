@@ -6,15 +6,7 @@
     <title>Conversar com o Teia</title>
   </head>
   <body>
-    <main class="chat">
-      <p id="off" class="warning" hidden>A IA está desligada. Ligue em <b>Configurações → IA</b> e cole a sua chave.</p>
-      <ol id="log" class="log" aria-live="polite"></ol>
-      <form id="form" class="ask">
-        <input id="text" type="text" maxlength="500" placeholder="Ex.: me dá uma ideia de almoço" autocomplete="off" />
-        <button id="send" type="submit" class="primary">Enviar</button>
-      </form>
-      <p class="muted small">Vai para a IA só o que você escrever aqui (e quantos copos você bebeu hoje e a hora). Nada da sua tela.</p>
-    </main>
-    <script type="module" src="/src/chat.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/chat/main.tsx"></script>
   </body>
 </html>
