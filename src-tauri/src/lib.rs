@@ -271,6 +271,7 @@ fn apply_config(app: &AppHandle, state: &AppState, mut config: Config) -> Result
     config.sanitize();
     config::save(&state.config_dir, &config)?;
     *state.config.lock().unwrap() = config.clone();
+    shortcuts::sync_quit(app);
     // A meta de copos pode ter mudado: o frontend pede a bandeja de novo com a data local.
     let _ = app.emit("config-changed", &config);
     Ok(config)
@@ -342,6 +343,7 @@ pub fn run() {
             if first_run && cfg!(target_os = "macos") {
                 tray::open_settings(&handle);
             }
+            shortcuts::sync_quit(&handle);
             windows_manager::spawn_monitor_watcher(handle.clone());
             os_windows::spawn_watcher(handle.clone());
             cursor::spawn_hit_test(handle);

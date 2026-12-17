@@ -117,6 +117,8 @@ pub struct Desempenho {
 pub struct Sistema {
     pub iniciar_com_sistema: bool,
     pub atalho_cancelar: String,
+    /// Atalho global que fecha o app a qualquer momento. Vazio = desligado.
+    pub atalho_sair: String,
     /// A tela de boas-vindas (permissões do macOS) já foi vista.
     pub onboarding_feito: bool,
 }
@@ -217,7 +219,7 @@ impl Default for Desempenho {
 
 impl Default for Sistema {
     fn default() -> Self {
-        Self { iniciar_com_sistema: false, atalho_cancelar: "Escape".into(), onboarding_feito: false }
+        Self { iniciar_com_sistema: false, atalho_cancelar: "Escape".into(), atalho_sair: ATALHO_SAIR_PADRAO.into(), onboarding_feito: false }
     }
 }
 
@@ -250,6 +252,15 @@ pub fn is_valid_hhmm(s: &str) -> bool {
 
 /// Limpa um texto livre: tira espaços das pontas, caracteres de controle e limita o tamanho.
 /// Se ficar vazio, usa o padrão.
+/// Atalho padrão para fechar o app: ⌥ Option+Espaço no Mac e Ctrl+Espaço no Windows
+/// (escolha do dono do app). No Mac, ⌘ Espaço não serve: o Spotlight pega antes.
+/// Atenção no Windows: Ctrl+Espaço é o autocompletar dos editores de código.
+/// Dá para trocar ou desligar (vazio) em Configurações → Sistema.
+#[cfg(target_os = "macos")]
+pub const ATALHO_SAIR_PADRAO: &str = "Alt+Space";
+#[cfg(not(target_os = "macos"))]
+pub const ATALHO_SAIR_PADRAO: &str = "Control+Space";
+
 fn clean_text(s: &str, max_chars: usize, fallback: &str) -> String {
     let cleaned: String = s.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(max_chars).collect();
     if cleaned.is_empty() { fallback.to_string() } else { cleaned }
@@ -330,6 +341,12 @@ impl Config {
         }
 
         self.sistema.atalho_cancelar = clean_text(&self.sistema.atalho_cancelar, 40, &d.sistema.atalho_cancelar);
+        // Aqui vazio vale (desliga o atalho), por isso sem `clean_text`.
+        self.sistema.atalho_sair = self.sistema.atalho_sair.chars().filter(|c| !c.is_control()).take(40).collect::<String>().trim().to_string();
+        // Padrão antigo (⌘ Espaço no Mac nunca funcionou: é do Spotlight) → padrão atual.
+        if self.sistema.atalho_sair == "CommandOrControl+Space" {
+            self.sistema.atalho_sair = d.sistema.atalho_sair.clone();
+        }
 
         if self.ia.provedor != "anthropic" {
             self.ia.provedor = d.ia.provedor.clone();

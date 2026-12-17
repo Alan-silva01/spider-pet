@@ -360,6 +360,17 @@ export function SystemPage({ api }: P) {
             </p>
           </Group>
         )}
+        <Group title="Atalhos">
+          <TextField
+            api={api}
+            path="sistema.atalhoSair"
+            label="Fechar o app"
+            hint="Funciona em qualquer lugar. Ex.: Alt+Space (⌥ Option+Espaço no Mac), Control+Space, Control+Alt+Shift+KeyQ. Vazio desliga."
+            placeholder="desligado"
+            maxLength={40}
+            mono
+          />
+        </Group>
         <Group title="Desempenho">
           <Row label="Qualidade" hint="Baixa gasta menos placa de vídeo.">
             <Select value={api.config.desempenho.qualidade} onValueChange={(v) => api.update("desempenho.qualidade", v)}>

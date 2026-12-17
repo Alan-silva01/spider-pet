@@ -32,7 +32,7 @@ export interface Config {
   };
   fisica: { gravidade: number; colidirJanelas: boolean; taxaJanelasHz: number; ocultarEmTelaCheia: boolean };
   desempenho: { fpsMax: number; fpsDormindo: number; qualidade: "baixa" | "media" | "alta" };
-  sistema: { iniciarComSistema: boolean; atalhoCancelar: string; onboardingFeito: boolean };
+  sistema: { iniciarComSistema: boolean; atalhoCancelar: string; /** vazio = desligado */ atalhoSair: string; onboardingFeito: boolean };
   ia: { ativa: boolean; provedor: string; modelo: string; personalidade: string; limiteMensagensDia: number };
   debug: boolean;
 }
