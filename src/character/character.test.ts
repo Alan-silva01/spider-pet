@@ -83,7 +83,7 @@ describe("comportamento", () => {
     for (let i = 0; i < 20; i++) {
       b.blocked(1);
       let a = b.next();
-      while (a.kind === "idle") a = b.next();
+      while (a.kind === "idle" || a.kind === "dance") a = b.next();
       // A primeira ação com movimento depois do bloqueio vai para a esquerda.
       expect(a.dir).toBe(-1);
     }

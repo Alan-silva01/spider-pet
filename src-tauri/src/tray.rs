@@ -20,12 +20,13 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Configurações…", true, None::<&str>)?;
     let chat = MenuItem::with_id(app, "chat", "Conversar com o Teia…", true, None::<&str>)?;
     let summary = MenuItem::with_id(app, "summary", "Resumo do dia", true, None::<&str>)?;
+    let dance = MenuItem::with_id(app, "dance", "Dançar", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep0 = PredefinedMenuItem::separator(app)?;
 
-    let menu = Menu::with_items(app, &[&cups, &sep0, &pause, &sleep, &sep1, &remind, &drink, &summary, &chat, &settings, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&cups, &sep0, &pause, &sleep, &dance, &sep1, &remind, &drink, &summary, &chat, &settings, &sep2, &quit])?;
 
     let pause_item = pause.clone();
     *app.state::<AppState>().sleep_item.lock().unwrap() = Some(sleep.clone());
@@ -64,6 +65,9 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "summary" => {
                 let _ = app.emit("tray-action", "summary");
+            }
+            "dance" => {
+                let _ = app.emit("tray-action", "dance");
             }
             "settings" => open_settings(app),
             "chat" => crate::ai::open_chat(app),

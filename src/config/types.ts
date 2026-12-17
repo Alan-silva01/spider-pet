@@ -88,7 +88,7 @@ export interface Bootstrap {
   nativeRender: boolean;
 }
 
-export type TrayAction = "sleep-toggle" | "drink-now" | "remind-water" | "summary";
+export type TrayAction = "sleep-toggle" | "drink-now" | "remind-water" | "summary" | "dance";
 
 /** Espelho de `src-tauri/src/stats.rs`. */
 export interface Stats {

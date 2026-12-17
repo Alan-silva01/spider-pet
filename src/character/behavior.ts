@@ -19,7 +19,7 @@ export interface Action {
 
 // climb/zip/swing: o controlador assume; se não houver parede/janela/espaço, ele
 // descansa 0,3 s e sorteia de novo.
-const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1, swing: 1.4, climb: 1.2, zip: 1, dance: 0.25 };
+const WEIGHTS: Record<ActionKind, number> = { idle: 4, walk: 4, run: 1, swing: 1.4, climb: 1.2, zip: 1, dance: 0.8 };
 
 export type Rng = () => number;
 
@@ -57,7 +57,8 @@ export class Behavior {
     const kind = this.pick();
     this.remember(kind);
     let dir: 1 | -1 | 0 = 0;
-    if (kind !== "idle") {
+    // Parado ou dançando não gasta o "outro lado" de depois de uma borda.
+    if (kind !== "idle" && kind !== "dance") {
       if (this.avoidDir !== 0) {
         dir = this.avoidDir === 1 ? -1 : 1;
         this.avoidDir = 0;

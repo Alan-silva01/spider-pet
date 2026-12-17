@@ -344,6 +344,16 @@ export class PetController implements PetHooks {
     this.params = defaultParams(this.heightV, config.fisica.gravidade);
   }
 
+  /** Bandeja: "Dançar". Acorda se estiver dormindo; não interrompe balão nem manobra no ar. */
+  dance(): void {
+    if (this.director?.bubble()) return;
+    if (this.move && !this.move.interruptible()) return;
+    if (this.sleeping) this.wake();
+    if (this.move?.interruptible()) this.move = null;
+    this.body.vx = 0;
+    this.play([{ anim: "dance", seconds: 8 }]);
+  }
+
   /** Bandeja: "Fazer ele dormir" / "Acordar". */
   toggleSleep(): void {
     if (this.sleeping) this.wake();

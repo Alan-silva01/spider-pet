@@ -163,6 +163,7 @@ async function start(): Promise<void> {
     else if (a === "drink-now") director?.drinkNow();
     else if (a === "remind-water") director?.remindNow("agua");
     else if (a === "summary") director?.summary();
+    else if (a === "dance") controller?.dance();
   });
 }
 
